@@ -12,10 +12,11 @@ private final class OnceResumer<Value: Sendable>: @unchecked Sendable {
     }
 
     func resume(_ value: Value) {
-        lock.lock()
-        let pending = continuation
-        continuation = nil
-        lock.unlock()
+        let pending = lock.withLock {
+            let pending = continuation
+            continuation = nil
+            return pending
+        }
         pending?.resume(returning: value)
     }
 }
@@ -139,17 +140,20 @@ public final class NetworkByteStream: ByteStream, @unchecked Sendable {
     }
 
     public func close() async {
-        lock.lock()
-        let wasClosed = closed
-        closed = true
-        lock.unlock()
-        if !wasClosed { connection.cancel() }
+        if markClosed() { connection.cancel() }
+    }
+
+    /// Segna la connessione come chiusa. Restituisce `true` solo la prima volta.
+    private func markClosed() -> Bool {
+        lock.withLock {
+            let first = !closed
+            closed = true
+            return first
+        }
     }
 
     private var isClosed: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return closed
+        lock.withLock { closed }
     }
 }
 
