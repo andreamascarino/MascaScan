@@ -16,6 +16,18 @@ public protocol ByteStreamConnector: Sendable {
     func connect(host: String, port: Int, timeout: Duration) async throws(ScanError) -> any ByteStream
 }
 
+/// Connettore che sa anche aprire connessioni cifrate (TLS), per gli scanner con eSCL su HTTPS.
+public protocol SecureByteStreamConnector: ByteStreamConnector {
+    func connect(host: String, port: Int, useTLS: Bool, timeout: Duration) async throws(ScanError) -> any ByteStream
+}
+
+extension SecureByteStreamConnector {
+    /// Senza indicazioni la connessione è in chiaro.
+    public func connect(host: String, port: Int, timeout: Duration) async throws(ScanError) -> any ByteStream {
+        try await connect(host: host, port: port, useTLS: false, timeout: timeout)
+    }
+}
+
 /// Lettore bufferizzato sopra un `ByteStream`: letture esatte e per riga, con limiti di dimensione.
 public actor ByteReader {
     public let stream: any ByteStream
@@ -45,6 +57,20 @@ public actor ByteReader {
             }
             guard buffer.count < maxLength else { throw .protocolViolation("riga più lunga di \(maxLength) byte") }
             try await fill()
+        }
+    }
+
+    /// Legge fino alla chiusura della connessione da parte del peer. Se i byte superano `maxLength`
+    /// lancia `.protocolViolation`.
+    public func readToEnd(maxLength: Int) async throws(ScanError) -> Data {
+        var out = buffer
+        buffer = Data()
+        while true {
+            guard out.count <= maxLength else { throw .protocolViolation("corpo più grande di \(maxLength) byte") }
+            let chunk = try await stream.receive(maxLength: 65536)
+            if chunk.isEmpty { return out }
+            await log?.record(.received, chunk)
+            out.append(chunk)
         }
     }
 
