@@ -187,13 +187,18 @@ final class ImageCaptureHub: NSObject, ICDeviceBrowserDelegate {
         let name = rawName.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? "Scanner"
         let key = ImageCaptureMapping.deviceKey(name: name, uuid: rawUUID)
         let id = ScannerID(key)
+        // Gli alias (nome ripulito e UUID) uniscono questa voce a quella eSCL dello stesso scanner.
+        let candidates = ImageCaptureMapping.aliasCandidates(name: name, uuid: rawUUID)
+        var aliases = Set(candidates.names.map { ScannerDevice.nameAlias($0) })
+        if let uuid = candidates.uuid { aliases.insert(ScannerDevice.uuidAlias(uuid)) }
         let device = ScannerDevice(
             id: id,
             name: name,
             model: nil,
             protocolKind: .imageCapture,
             endpoint: .local(identifier: key),
-            physicalKey: key
+            physicalKey: key,
+            aliases: aliases
         )
         scanners[id] = scanner
         devices[id] = device

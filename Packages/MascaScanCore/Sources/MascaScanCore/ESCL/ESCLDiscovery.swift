@@ -35,6 +35,11 @@ public enum ESCLDiscovery {
         if path.isEmpty { path = "eSCL" }
 
         var aliases: Set<String> = [ScannerDevice.nameAlias(serviceName)]
+        // Anche il nome senza suffissi tra parentesi («HP ENVY 6000 series [A1B2C3]»): è così che
+        // ImageCaptureCore può chiamare lo stesso scanner.
+        for candidate in ImageCaptureMapping.aliasCandidates(name: serviceName, uuid: nil).names {
+            aliases.insert(ScannerDevice.nameAlias(candidate))
+        }
         if let uuid = fields["uuid"], !uuid.trimmingCharacters(in: .whitespaces).isEmpty {
             aliases.insert(ScannerDevice.uuidAlias(uuid))
         }
