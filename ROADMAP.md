@@ -19,6 +19,7 @@ Filoni (branch):
 - ✅ integrato (PR 2): codec del protocollo, `BrotherClient`, trasporto Network.framework, `BrotherScanEngine` con Bonjour, server finto.
 - ✅ integrato (PR 1): app collegata ai motori veri, conversione colore, preferenze, modalità diagnostica, salvataggio.
 - ✅ integrato: eseguibile `mascascan-diag` per la prova da Terminale, incluso nel DMG.
+- ✅ aggiunta dopo lo sprint: tasto «Salva e invia» (salva, poi apre una nuova email con i file allegati).
 
 ## Sprint 2 — Motore eSCL affidabile senza prove dal vero + ripiego ImageCaptureCore 🔄
 Vincolo: l'app verrà installata su un Mac Apple Silicon con una HP Envy di modello ignoto, senza alcuna prova preventiva sullo scanner.
