@@ -25,7 +25,9 @@ jobs:
         if: ${{ inputs.version != '' }}
         env:
           VERSION: ${{ inputs.version }}
-        run: sed -i '' "s/CFBundleShortVersionString: \".*\"/CFBundleShortVersionString: \"${VERSION}\"/" project.yml
+        run: |
+          sed -i '' "s/CFBundleShortVersionString: \".*\"/CFBundleShortVersionString: \"${VERSION}\"/" project.yml
+          grep CFBundleShortVersionString project.yml
       - name: Genera il progetto
         run: xcodegen generate
       - name: Build Release universale (arm64 + x86_64)

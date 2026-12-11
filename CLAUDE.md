@@ -1,0 +1,93 @@
+# MascaScan — istruzioni per Claude Code
+
+Tutto in italiano: codice commentato, documenti, commit, messaggi, prompt.
+Fonti di verità: [VISION.md](VISION.md) (cosa e perché), [ROADMAP.md](ROADMAP.md) (sprint e stato), questo file (come).
+
+## Stack (deciso, non cambiarlo)
+- Swift 6 (language mode 6), SwiftUI, macOS 14+, binario universale arm64 + x86_64.
+- Tre motori dietro un'unica interfaccia `ScanEngine`, scoperta unificata (un solo elenco, una voce per dispositivo fisico); priorità **eSCL → Brother nativo → ImageCaptureCore**:
+  1. client eSCL/AirScan nostro (HTTP + XML, Bonjour `_uscan._tcp`, `_uscans._tcp`);
+  2. client del protocollo di rete Brother nostro (TCP 54921, Bonjour `_scanner._tcp`), dalla documentazione open source del protocollo (github.com/grk/brother-escl, ricavata da una MFC-9340CDW gemella; brother-scand). **Verificare le licenze prima di riusare codice; nel dubbio reimplementare dalla descrizione.**
+  3. ImageCaptureCore per ciò che macOS vede già (USB, driver ICA).
+- Output: JPG con ImageIO, PDF con PDFKit (`PageExporter`). Nessuna dipendenza esterna a runtime.
+- Niente App Sandbox, firma ad hoc, nessuna notarizzazione.
+- Progetto Xcode generato con XcodeGen da `project.yml`; `.xcodeproj` e `App/Info.plist` sono generati e non si committano.
+- Logica nel pacchetto SwiftPM `Packages/MascaScanCore`, separato dall'app. Modelli e client di protocollo non dipendono da framework solo Apple dove evitabile: il pacchetto compila e passa i test anche su Linux. Il codice solo Apple va dietro `#if canImport(...)`.
+- Info.plist: `NSLocalNetworkUsageDescription` in italiano, `NSBonjourServices` con `_uscan._tcp`, `_uscans._tcp`, `_scanner._tcp`.
+
+## Struttura
+```
+App/                         app SwiftUI (AppModel, Views)
+Packages/MascaScanCore/      logica e test
+  Sources/MascaScanCore/
+    Models/                  ScannerDevice, ScanSettings, ScannedPage, ScanError
+    Engine/ScanEngine.swift  interfaccia comune
+    Discovery/               UnifiedDiscovery (unione per physicalKey, priorità)
+    Diagnostics/             DiagnosticLog (hex dump dello scambio)
+    Mock/                    MockScanEngine, TestPattern
+    Output/                  PageExporter (solo macOS)
+project.yml                  XcodeGen
+.github/workflows/           ci.yml, release.yml
+.claude/                     agenti e permessi
+```
+
+## Dati verificati sullo scanner di prova
+- Brother **MFC-9140CDN** in rete via Ethernet. Mac di prova: iMac Pro Intel, macOS 15.7.9.
+- Non annuncia eSCL. Annuncia `_scanner._tcp` su `BRN30055C4D3DCF.local` porta **54921**, TXT `button=T feeder=T flatbed=T`.
+- Alla connessione TCP sulla 54921 risponde `+OK 200`.
+- Brother non pubblica più driver macOS per questo modello.
+- Secondo scanner: HP Envy di modello ignoto, non disponibile per ora.
+
+## Vincoli di ambiente
+- Le sessioni girano su Linux in cloud: non compilano SwiftUI e non raggiungono gli scanner.
+- Il pacchetto si prova anche in locale con Docker: `dockerd &` poi
+  `docker run --rm -v "$PWD/Packages/MascaScanCore:/pkg" -w /pkg swift:6.1 swift test --build-path /tmp/b`.
+- **La compilazione vera è la CI** (GitHub Actions, runner `macos-15`, Xcode 16.4 fissato). Dopo ogni push leggere l'esito e correggere finché è verde. **Niente è finito con la CI rossa.**
+- Prove su dispositivo reale: solo Andrea. Gli si prepara **un solo blocco** da incollare nel Terminale (zsh) o il DMG con passi esatti, e si chiede l'output. **Nei blocchi zsh niente righe di commento con `#`.**
+
+## Comandi
+| Cosa | Comando |
+|---|---|
+| Test pacchetto | `swift test --package-path Packages/MascaScanCore` |
+| Generare il progetto (Mac) | `xcodegen generate` |
+| Build app (Mac) | `xcodebuild build -project MascaScan.xcodeproj -scheme MascaScan -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO` |
+| Esiti CI | `gh api 'repos/andreamascarino/MascaScan/actions/runs?per_page=5'` |
+| Log di un job | `gh api repos/andreamascarino/MascaScan/actions/jobs/<id>/logs` |
+| Avviare la release | `gh api -X POST repos/andreamascarino/MascaScan/actions/workflows/release.yml/dispatches -f ref=main` |
+| Scaricare il DMG | `gh api repos/andreamascarino/MascaScan/actions/runs/<id>/artifacts` → `archive_download_url` |
+
+## Convenzioni di codice
+- Concorrenza Swift 6 completa: tipi `Sendable`, attori per lo stato condiviso, `@MainActor` per l'interfaccia.
+- Errori: sempre `ScanError` (typed throws dove possibile), messaggi in italiano.
+- I motori di rete parlano con il trasporto attraverso un'astrazione, così i test usano un server finto in memoria.
+- Test con Swift Testing (`import Testing`), nomi dei test in italiano.
+- Ogni motore registra lo scambio nel `DiagnosticLog` quando la modalità diagnostica è attiva.
+
+## Progetti con coordinatore
+Ruoli definiti in `.claude/agents/`:
+- **coordinatore** (fable, ripiego opus): unico interlocutore di Andrea. Legge VISION, ROADMAP e questo file, divide lo sprint in filoni indipendenti, decide quante regie attivare e le fa lavorare in parallelo, integra, controlla la CI, dà il debrief.
+- **regia** (fable, ripiego opus): prende un filone, lo scompone in task con specifica chiusa (file toccati, interfacce, test attesi), li affida ai coder in parallelo, verifica i risultati, riferisce solo al coordinatore.
+- **coder** (sonnet; opus solo per i task più difficili, su decisione della regia): implementa il task, esegue i test, riferisce alla regia. Non avvia altri agenti.
+
+Regole:
+- Filoni paralleli su file diversi; se due filoni toccano lo stesso file, il coordinatore stabilisce prima l'interfaccia comune.
+- Ogni regia lavora su un proprio branch `sprintN/<filone>`; il coordinatore integra su `main`.
+- Nessuno dichiara finito un lavoro con test rossi o CI rossa.
+- Il coordinatore si ferma solo per: prova su dispositivo reale, decisione irreversibile, sprint chiuso.
+- Debrief a ogni fermata: commit (hash e titolo) e stato CI/release con link; deviazioni e decisioni autonome; cosa serve da Andrea in un solo blocco; rischi e punti aperti; aggiornamenti a CLAUDE.md e ROADMAP.md; consumo (modelli per ruolo, regie attivate, compattazioni).
+- Ogni prompt di sprint inizia con `/rename [MASCASCAN] Sprint N — titolo` e il brief ripete lo stesso tag nella prima riga.
+
+## Budget e contesto
+- Leggere solo i file che servono; per i log CI estrarre le righe `error:` invece di leggere tutto.
+- Le regie passano ai coder specifiche brevi e chiuse, non la conversazione.
+- I coder riferiscono in poche righe: file cambiati, test eseguiti con esito, dubbi.
+- Opus per i coder solo quando il task è davvero difficile (parsing di protocollo binario ambiguo, concorrenza delicata).
+
+## Istruzioni per la compattazione
+Quando il contesto viene compattato, conservare sempre:
+- sprint in corso e filoni attivi con il loro stato e branch;
+- ultimo commit su `main` e stato dell'ultima CI;
+- decisioni prese in autonomia e deviazioni dal brief, da riportare nel debrief;
+- cosa si sta aspettando da Andrea;
+- dati verificati sugli scanner emersi dalle prove.
+Si possono scartare: log CI completi, output dei test passati, diff già integrati.
