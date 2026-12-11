@@ -99,4 +99,55 @@ struct DiagTests {
         let registro = try String(contentsOf: cartella.appendingPathComponent("registro.txt"), encoding: .utf8)
         #expect(registro.contains("connessione a finto.local:54921"))
     }
+
+    /// Scanner Brother finto: saluta, dà la geometria del piano e una pagina JPEG in due record.
+    struct ConnettoreFinto: ByteStreamConnector {
+        static let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 0xFF, 0xD9])
+
+        func connect(host: String, port: Int, timeout: Duration) async throws(ScanError) -> any ByteStream {
+            ScriptedByteStream(greeting: Data("+OK 200\r\n".utf8)) { richiesta in
+                let byte = [UInt8](richiesta)
+                guard byte.count >= 2, byte[0] == 0x1B else { return Data() }
+                switch byte[1] {
+                case UInt8(ascii: "I"):
+                    var corpo = Data("150,150,2,209,1240,291,1718,".utf8)
+                    corpo.append(0x00)
+                    var risposta = Data([0x00, UInt8(corpo.count & 0xFF), UInt8(corpo.count >> 8)])
+                    risposta.append(corpo)
+                    return risposta
+                case UInt8(ascii: "X"):
+                    var risposta = BrotherProtocol.encodeDataRecord(page: 1, lines: 800, payload: Self.jpeg.prefix(6))
+                    risposta.append(BrotherProtocol.encodeDataRecord(page: 1, lines: 1718, payload: Self.jpeg.suffix(6)))
+                    risposta.append(0x82)
+                    risposta.append(Data(repeating: 0, count: BrotherProtocol.endOfPageTrailerLength))
+                    risposta.append(0x80)
+                    return risposta
+                default:
+                    return Data()
+                }
+            }
+        }
+    }
+
+    @Test("Giro completo contro uno scanner finto: codice 0, pagina salvata e scambio nel registro")
+    func giroCompleto() async throws {
+        let cartella = FileManager.default.temporaryDirectory.appendingPathComponent("mascascan-diag-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: cartella) }
+        var opzioni = Opzioni()
+        opzioni.host = "finto.local"
+        opzioni.uscita = cartella.path
+        opzioni.scansiona = true
+        let diagnosi = Diagnosi(opzioni: opzioni, connettore: ConnettoreFinto(), stampa: { _ in })
+        #expect(await diagnosi.esegui() == 0)
+        let pagina = try Data(contentsOf: cartella.appendingPathComponent("pagina-001.jpg"))
+        #expect(pagina == ConnettoreFinto.jpeg)
+        let riepilogo = try String(contentsOf: cartella.appendingPathComponent("riepilogo.txt"), encoding: .utf8)
+        #expect(riepilogo.contains("Saluto: +OK 200"))
+        #expect(riepilogo.contains("sorgente piano"))
+        #expect(riepilogo.contains("pagina-001.jpg: 12 byte, 1718 righe, JPEG valido"))
+        #expect(riepilogo.contains("Esito: RIUSCITO"))
+        let registro = try String(contentsOf: cartella.appendingPathComponent("registro.txt"), encoding: .utf8)
+        #expect(registro.contains("2b 4f 4b 20 32 30 30") || registro.contains("2B 4F 4B 20 32 30 30"))
+        #expect(registro.contains("Brother: fine lavoro, 1 pagine"))
+    }
 }
