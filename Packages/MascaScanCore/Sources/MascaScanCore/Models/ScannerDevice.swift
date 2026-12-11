@@ -65,6 +65,9 @@ public struct ScannerDevice: Identifiable, Hashable, Sendable {
     /// così la scoperta unificata mostra una sola voce.
     public var physicalKey: String
     public var hints: SourceHints
+    /// Altri identificatori con cui lo stesso dispositivo può essere riconosciuto da motori diversi
+    /// (per esempio `name:…` o `uuid:…`). Due dispositivi con un alias in comune sono lo stesso scanner.
+    public var aliases: Set<String>
 
     public init(
         id: ScannerID,
@@ -73,8 +76,10 @@ public struct ScannerDevice: Identifiable, Hashable, Sendable {
         protocolKind: ScannerProtocolKind,
         endpoint: ScannerEndpoint,
         physicalKey: String? = nil,
-        hints: SourceHints = SourceHints()
+        hints: SourceHints = SourceHints(),
+        aliases: Set<String> = []
     ) {
+        self.aliases = aliases
         self.id = id
         self.name = name
         self.model = model
@@ -89,6 +94,17 @@ public struct ScannerDevice: Identifiable, Hashable, Sendable {
             case let .local(identifier): self.physicalKey = Self.normalizeKey(identifier)
             }
         }
+    }
+
+    /// Alias basato sul nome: minuscolo, senza spazi ai bordi, spazi multipli compressi.
+    public static func nameAlias(_ name: String) -> String {
+        let parts = name.lowercased().split(whereSeparator: { $0.isWhitespace })
+        return "name:" + parts.joined(separator: " ")
+    }
+
+    /// Alias basato sull'UUID del dispositivo (minuscolo).
+    public static func uuidAlias(_ uuid: String) -> String {
+        "uuid:" + uuid.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     /// Normalizza un nome host o identificatore: minuscolo, senza punto finale e senza suffisso `.local`.
