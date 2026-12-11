@@ -1,11 +1,25 @@
 import Foundation
 
+/// Quali protocolli provare.
+enum ProtocolloDiag: String, Equatable, Sendable, CaseIterable {
+    case escl
+    case brother
+    case tutti
+}
+
 /// Opzioni della riga di comando di `mascascan-diag`.
 struct Opzioni: Equatable, Sendable {
     /// Host dello scanner: se presente si salta la scoperta Bonjour.
     var host: String?
-    /// Porta TCP: se assente si usa quella annunciata via Bonjour o la 54921.
+    /// Porta TCP: se assente si usa quella annunciata via Bonjour, oppure la 54921 (Brother),
+    /// la 80 o la 443 con `--tls` (eSCL).
     var porta: Int?
+    /// Protocolli da provare (predefinito: tutti).
+    var protocollo: ProtocolloDiag = .tutti
+    /// Con `--host`: l'endpoint eSCL è HTTPS (porta predefinita 443).
+    var tls = false
+    /// Con `--host`: percorso eSCL (campo `rs`); se assente `eSCL`.
+    var percorso: String?
     /// Cartella di uscita; se assente `~/Desktop/MascaScan-diagnostica-<data-ora>/`.
     var uscita: String?
     /// Esegue anche una scansione a 150 DPI.
@@ -26,21 +40,30 @@ enum Argomenti {
     static let uso = """
     Uso: mascascan-diag [opzioni]
 
-    Raccoglie in un solo giro tutto ciò che serve per capire come risponde lo scanner:
-    scoperta Bonjour, connessione, saluto, geometria a 300 DPI e (a richiesta) una scansione.
+    Raccoglie in un solo giro tutto ciò che serve per capire come risponde lo scanner.
+    Senza opzioni cerca via Bonjour gli scanner eSCL/AirScan (_uscan._tcp, _uscans._tcp) e Brother
+    (_scanner._tcp) e per ciascuno scrive a schermo e nel registro:
+      eSCL     record TXT, ScannerCapabilities e ScannerStatus (XML grezzi salvati), poi la scansione;
+      Brother  connessione, saluto, geometria a 300 DPI, poi la scansione.
 
     Opzioni:
+      --protocollo <p>    escl, brother o tutti (predefinito: tutti)
       --host <nome>       salta la scoperta Bonjour e prova direttamente questo host
-      --porta <numero>    porta TCP dello scanner Brother (predefinita: quella annunciata, o 54921)
+                          (con "tutti" prova prima eSCL e poi Brother)
+      --porta <numero>    porta TCP (predefinita: quella annunciata; senza Bonjour 54921 per Brother,
+                          80 per eSCL oppure 443 con --tls)
+      --tls               con --host: l'endpoint eSCL è HTTPS
+      --percorso <rs>     con --host: percorso eSCL (predefinito: eSCL)
       --uscita <cartella> dove salvare registro e immagini
                           (predefinita: ~/Desktop/MascaScan-diagnostica-<data-ora>/)
-      --scansiona         esegue anche una scansione dal piano a 150 DPI, salvata come JPG
-      --adf               la scansione parte dall'alimentatore (implica --scansiona)
+      --scansiona         esegue anche una scansione a 150 DPI a colori, salvata come JPG
+                          (Brother: escono pagina-N.jpg; eSCL: escl-pagina-N.jpg)
+      --adf               la scansione parte dall'alimentatore invece che dal piano (implica --scansiona)
       --attesa <secondi>  durata della scoperta Bonjour (predefinita: 5)
       --aiuto             mostra questo testo
 
     Codici di uscita: 0 tutto riuscito, 1 qualcosa è fallito, 2 opzioni errate,
-    3 nessuno scanner Brother trovato in rete.
+    3 nessuno scanner trovato in rete (del protocollo scelto con --protocollo).
     """
 
     static func analizza(_ argomenti: [String]) throws(ErroreArgomenti) -> Opzioni {
@@ -66,6 +89,16 @@ enum Argomenti {
                     throw ErroreArgomenti(messaggio: "Porta non valida: \(testo).")
                 }
                 opzioni.porta = porta
+            case "--protocollo":
+                let testo = try valore(di: argomento)
+                guard let protocollo = ProtocolloDiag(rawValue: testo.lowercased()) else {
+                    throw ErroreArgomenti(messaggio: "Protocollo non valido: \(testo) (escl, brother o tutti).")
+                }
+                opzioni.protocollo = protocollo
+            case "--tls":
+                opzioni.tls = true
+            case "--percorso":
+                opzioni.percorso = try valore(di: argomento)
             case "--uscita":
                 opzioni.uscita = try valore(di: argomento)
             case "--attesa":

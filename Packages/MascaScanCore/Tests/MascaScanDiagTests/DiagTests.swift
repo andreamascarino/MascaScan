@@ -88,6 +88,7 @@ struct DiagTests {
         defer { try? FileManager.default.removeItem(at: cartella) }
         var opzioni = Opzioni()
         opzioni.host = "finto.local"
+        opzioni.protocollo = .brother
         opzioni.uscita = cartella.path
         opzioni.scansiona = true
         let diagnosi = Diagnosi(opzioni: opzioni, connettore: ConnettoreSpento(), stampa: { _ in })
@@ -135,6 +136,7 @@ struct DiagTests {
         defer { try? FileManager.default.removeItem(at: cartella) }
         var opzioni = Opzioni()
         opzioni.host = "finto.local"
+        opzioni.protocollo = .brother
         opzioni.uscita = cartella.path
         opzioni.scansiona = true
         let diagnosi = Diagnosi(opzioni: opzioni, connettore: ConnettoreFinto(), stampa: { _ in })
@@ -149,5 +151,167 @@ struct DiagTests {
         let registro = try String(contentsOf: cartella.appendingPathComponent("registro.txt"), encoding: .utf8)
         #expect(registro.contains("2b 4f 4b 20 32 30 30") || registro.contains("2B 4F 4B 20 32 30 30"))
         #expect(registro.contains("Brother: fine lavoro, 1 pagine"))
+    }
+
+    // MARK: - Nuove opzioni
+
+    @Test("Le opzioni eSCL si leggono e gli errori sono in italiano")
+    func opzioniESCL() throws {
+        let o = try Argomenti.analizza(["--protocollo", "escl", "--host", "hp.local", "--tls", "--percorso", "scan", "--porta", "8443"])
+        #expect(o.protocollo == .escl && o.tls && o.percorso == "scan" && o.porta == 8443)
+        #expect(try Argomenti.analizza([]).protocollo == .tutti)
+        #expect(throws: ErroreArgomenti(messaggio: "Protocollo non valido: xyz (escl, brother o tutti).")) { try Argomenti.analizza(["--protocollo", "xyz"]) }
+        #expect(throws: ErroreArgomenti(messaggio: "Manca il valore dopo --percorso.")) { try Argomenti.analizza(["--percorso"]) }
+        #expect(Argomenti.uso.contains("--protocollo"))
+    }
+
+    @Test("Il TXT di dns-sd si scompone anche con valori che contengono spazi")
+    func coppieTXT() {
+        let c = DnsSdParser.coppieTXT("txtvers=1 ty=HP ENVY 6000 series rs=eSCL UUID=abc pdl=image/jpeg,application/pdf")
+        #expect(c.map(\.chiave) == ["txtvers", "ty", "rs", "UUID", "pdl"])
+        #expect(c[1].valore == "HP ENVY 6000 series")
+    }
+
+    // MARK: - Diagnosi eSCL con trasporto finto
+
+    static let capabilitiesXML = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <scan:ScannerCapabilities xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
+    <pwg:Version>2.63</pwg:Version><pwg:MakeAndModel>HP ENVY 6000 series</pwg:MakeAndModel>
+    <scan:Platen><scan:PlatenInputCaps>
+    <scan:MinWidth>8</scan:MinWidth><scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>8</scan:MinHeight><scan:MaxHeight>3508</scan:MaxHeight>
+    <scan:SettingProfiles><scan:SettingProfile>
+    <scan:ColorModes><scan:ColorMode>Grayscale8</scan:ColorMode><scan:ColorMode>RGB24</scan:ColorMode></scan:ColorModes>
+    <scan:DocumentFormats><pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat></scan:DocumentFormats>
+    <scan:SupportedResolutions><scan:DiscreteResolutions>
+    <scan:DiscreteResolution><scan:XResolution>150</scan:XResolution><scan:YResolution>150</scan:YResolution></scan:DiscreteResolution>
+    <scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution>
+    </scan:DiscreteResolutions></scan:SupportedResolutions>
+    </scan:SettingProfile></scan:SettingProfiles>
+    </scan:PlatenInputCaps></scan:Platen>
+    </scan:ScannerCapabilities>
+    """
+
+    static let statusXML = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <scan:ScannerStatus xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
+    <pwg:Version>2.63</pwg:Version><pwg:State>Idle</pwg:State><scan:Jobs></scan:Jobs>
+    </scan:ScannerStatus>
+    """
+
+    /// Scanner eSCL finto: HTTP risponde, HTTPS (se `httpsRotto`) dà errore di rete.
+    actor TrasportoFinto: HTTPTransport {
+        let httpsRotto: Bool
+        var pagineServite = 0
+        var richieste: [String] = []
+        init(httpsRotto: Bool = false) { self.httpsRotto = httpsRotto }
+
+        func perform(_ request: HTTPRequest, log: DiagnosticLog?) async throws(ScanError) -> HTTPResponse {
+            richieste.append("\(request.method) \(request.useTLS ? "https" : "http") \(request.path)")
+            if request.useTLS && httpsRotto { throw .unreachable("TLS rifiutato") }
+            let xml = ["Content-Type": "text/xml"]
+            switch (request.method, request.path) {
+            case ("GET", "/eSCL/ScannerCapabilities"): return HTTPResponse(status: 200, headers: xml, body: Data(DiagTests.capabilitiesXML.utf8))
+            case ("GET", "/eSCL/ScannerStatus"): return HTTPResponse(status: 200, headers: xml, body: Data(DiagTests.statusXML.utf8))
+            case ("POST", "/eSCL/ScanJobs"): return HTTPResponse(status: 201, headers: ["Location": "/eSCL/ScanJobs/1"])
+            case ("GET", "/eSCL/ScanJobs/1/NextDocument"):
+                if pagineServite == 0 {
+                    pagineServite = 1
+                    return HTTPResponse(status: 200, body: Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 0xFF, 0xD9]))
+                }
+                return HTTPResponse(status: 404)
+            default: return HTTPResponse(status: 404)
+            }
+        }
+    }
+
+    struct FonteFinta: FonteServizi {
+        var servizi: [ServizioTrovato]
+        func scopri(attesa: Double, log: DiagnosticLog) async -> EsitoScoperta { EsitoScoperta(servizi: servizi) }
+    }
+
+    static func cartellaTemp() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("mascascan-diag-\(UUID().uuidString)")
+    }
+
+    static let politicaVeloce = ESCLRetryPolicy(busyStateDelay: .zero, createJobDelay: .zero, nextDocumentDelay: .zero, feederPageDelay: .zero)
+
+    static func serviziHP() -> [ServizioTrovato] {
+        let txt = "txtvers=1 ty=HP ENVY 6000 series rs=eSCL UUID=1c852a4d is=platen pdl=image/jpeg"
+        return [
+            ServizioTrovato(tipo: "_uscan._tcp", nome: "HP ENVY 6000", dominio: "local.", host: "hp.local", porta: 80, txt: txt),
+            ServizioTrovato(tipo: "_uscans._tcp", nome: "HP ENVY 6000", dominio: "local.", host: "hp.local", porta: 443, txt: txt),
+        ]
+    }
+
+    @Test("Diagnosi eSCL: XML salvati, riassunto con sorgenti e risoluzioni, pagina salvata, codice 0")
+    func diagnosiESCLCompleta() async throws {
+        let cartella = Self.cartellaTemp()
+        defer { try? FileManager.default.removeItem(at: cartella) }
+        var o = Opzioni()
+        o.uscita = cartella.path
+        o.scansiona = true
+        var uscita: [String] = []
+        let d = Diagnosi(opzioni: o, connettore: ConnettoreSpento(), trasporto: TrasportoFinto(), fonte: FonteFinta(servizi: Self.serviziHP()), politica: Self.politicaVeloce, stampa: { uscita.append($0) })
+        #expect(await d.esegui() == 0)
+        for nome in ["capabilities-http.xml", "capabilities-https.xml", "status-http.xml", "status-https.xml", "escl-pagina-1.jpg"] {
+            #expect(FileManager.default.fileExists(atPath: cartella.appendingPathComponent(nome).path), "manca \(nome)")
+        }
+        let testo = uscita.joined(separator: "\n")
+        #expect(testo.contains("Modello: HP ENVY 6000 series"))
+        #expect(testo.contains("Piano:"))
+        #expect(testo.contains("2550 × 3508"))
+        #expect(testo.contains("risoluzioni: 150, 300 DPI"))
+        #expect(testo.contains("modi colore: Grayscale8, RGB24"))
+        #expect(testo.contains("ty = HP ENVY 6000 series"))
+        #expect(testo.contains("Stato: Idle"))
+        #expect(testo.contains("OK        eSCL «HP ENVY 6000» http: scansione"))
+        #expect(testo.contains("Esito: RIUSCITO"))
+        let registro = try String(contentsOf: cartella.appendingPathComponent("registro.txt"), encoding: .utf8)
+        #expect(registro.contains("eSCL: GET http://hp.local:80/eSCL/ScannerCapabilities"))
+        #expect(registro.contains("scambio HTTP della scansione eSCL"))
+    }
+
+    @Test("Un endpoint eSCL fallito non ferma l'altro: errore annotato, codice 1, XML dell'altro salvati")
+    func endpointFallito() async throws {
+        let cartella = Self.cartellaTemp()
+        defer { try? FileManager.default.removeItem(at: cartella) }
+        var o = Opzioni()
+        o.uscita = cartella.path
+        o.protocollo = .escl
+        var uscita: [String] = []
+        let d = Diagnosi(opzioni: o, connettore: ConnettoreSpento(), trasporto: TrasportoFinto(httpsRotto: true), fonte: FonteFinta(servizi: Self.serviziHP()), politica: Self.politicaVeloce, stampa: { uscita.append($0) })
+        #expect(await d.esegui() == 1)
+        #expect(FileManager.default.fileExists(atPath: cartella.appendingPathComponent("capabilities-http.xml").path))
+        #expect(!FileManager.default.fileExists(atPath: cartella.appendingPathComponent("capabilities-https.xml").path))
+        let testo = uscita.joined(separator: "\n")
+        #expect(testo.contains("FALLITO   eSCL «HP ENVY 6000» https: ScannerCapabilities"))
+        #expect(testo.contains("OK        eSCL «HP ENVY 6000» http: ScannerStatus"))
+        #expect(testo.contains("Impossibile raggiungere lo scanner (TLS rifiutato)."))
+    }
+
+    @Test("Senza scanner in rete il codice di uscita è 3, per qualunque protocollo")
+    func nessunoScanner() async {
+        for protocollo in [ProtocolloDiag.tutti, .escl, .brother] {
+            let cartella = Self.cartellaTemp()
+            var o = Opzioni()
+            o.uscita = cartella.path
+            o.protocollo = protocollo
+            let d = Diagnosi(opzioni: o, connettore: ConnettoreSpento(), trasporto: TrasportoFinto(), fonte: FonteFinta(servizi: []), stampa: { _ in })
+            #expect(await d.esegui() == 3)
+            try? FileManager.default.removeItem(at: cartella)
+        }
+    }
+
+    @Test("Con --host e «tutti» uno scanner solo Brother non fa fallire il giro per l'eSCL assente")
+    func hostSoloBrother() async {
+        let cartella = Self.cartellaTemp()
+        defer { try? FileManager.default.removeItem(at: cartella) }
+        var o = Opzioni()
+        o.host = "finto.local"
+        o.uscita = cartella.path
+        // Nessun trasporto: l'eSCL non risponde; il Brother finto sì.
+        let d = Diagnosi(opzioni: o, connettore: ConnettoreFinto(), fonte: FonteFinta(servizi: []), stampa: { _ in })
+        #expect(await d.esegui() == 0)
     }
 }

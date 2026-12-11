@@ -31,25 +31,59 @@ final class Raccolta: @unchecked Sendable {
     }
 }
 
-/// Il giro completo di diagnostica. Non dipende da Network.framework: il trasporto arriva da fuori,
-/// così la logica compila ed è provabile anche su Linux.
+/// Esito di un passo della diagnosi, per il riepilogo finale.
+enum EsitoPasso: Equatable {
+    case ok
+    case fallito(String)
+    /// Lo scanner non c'era su quel protocollo e l'altro ha risposto: non è un errore.
+    case assente(String)
+}
+
+struct PassoDiag: Equatable {
+    var nome: String
+    var esito: EsitoPasso
+}
+
+/// Il giro completo di diagnostica. Non dipende da Network.framework: trasporti e fonte dei servizi
+/// arrivano da fuori, così la logica compila ed è provabile anche su Linux.
 final class Diagnosi {
     static let codiceRiuscito: Int32 = 0
     static let codiceFallito: Int32 = 1
-    static let codiceNessunBrother: Int32 = 3
+    static let codiceNessunoScanner: Int32 = 3
 
-    private let opzioni: Opzioni
-    private let connettore: any ByteStreamConnector
+    let opzioni: Opzioni
+    let connettore: any ByteStreamConnector
+    /// Trasporto HTTP per eSCL. Se assente i passi eSCL falliscono con un messaggio chiaro.
+    let trasporto: (any HTTPTransport)?
+    let fonte: any FonteServizi
+    let politica: ESCLRetryPolicy
     private let stampa: (String) -> Void
     private let adesso: Date
-    private var righe: [String] = []
-    private var errori: [String] = []
-    private var log = DiagnosticLog()
-    private let raccolta = Raccolta()
+    var righe: [String] = []
+    var errori: [String] = []
+    var passi: [PassoDiag] = []
+    var log = DiagnosticLog()
+    let raccolta = Raccolta()
+    /// Pagine eSCL salvate (nome file) e problemi nel salvarle.
+    var pagineESCL: [String] = []
+    var scannerESCLProvati = 0
+    var raggiuntoESCL = false
+    var raggiuntoBrother = false
 
-    init(opzioni: Opzioni, connettore: any ByteStreamConnector, adesso: Date = Date(), stampa: @escaping (String) -> Void) {
+    init(
+        opzioni: Opzioni,
+        connettore: any ByteStreamConnector,
+        trasporto: (any HTTPTransport)? = nil,
+        fonte: any FonteServizi = FonteDnsSd(),
+        politica: ESCLRetryPolicy = .default,
+        adesso: Date = Date(),
+        stampa: @escaping (String) -> Void
+    ) {
         self.opzioni = opzioni
         self.connettore = connettore
+        self.trasporto = trasporto
+        self.fonte = fonte
+        self.politica = politica
         self.adesso = adesso
         self.stampa = stampa
     }
@@ -79,22 +113,29 @@ final class Diagnosi {
         let fileRegistro = cartella.appendingPathComponent("registro.txt")
         log = DiagnosticLog(fileURL: fileRegistro)
 
+        let faEscl = opzioni.protocollo != .brother
+        let faBrother = opzioni.protocollo != .escl
+
         riga("MascaScan — strumento diagnostico")
         riga("Sistema: \(ProcessInfo.processInfo.operatingSystemVersionString), \(Self.architettura)")
         riga("Opzioni: \(CommandLine.arguments.dropFirst().joined(separator: " "))")
+        riga("Protocollo: \(opzioni.protocollo.rawValue)")
         riga("Cartella: \(cartella.path)")
 
-        // Destinazioni Brother da provare: l'host indicato, oppure ciò che annuncia `_scanner._tcp`.
-        var destinazioni: [(host: String, porta: Int)] = []
-        var nessunBrother = false
+        // Destinazioni da provare: l'host indicato, oppure ciò che annuncia Bonjour.
+        var destinazioniBrother: [(host: String, porta: Int)] = []
+        var scannerESCL: [ScannerESCL] = []
+        var nessunoScanner = false
+        let inModoHost = opzioni.host != nil
         if let host = opzioni.host {
             riga("")
             riga("== Scoperta Bonjour: saltata (--host \(host)) ==")
-            destinazioni.append((host, opzioni.porta ?? BrotherProtocol.port))
+            if faEscl { scannerESCL.append(ScannerESCL.daHost(host, opzioni: opzioni)) }
+            if faBrother { destinazioniBrother.append((host, opzioni.porta ?? BrotherProtocol.port)) }
         } else {
             riga("")
             riga("== Scoperta Bonjour (\(Self.numero(opzioni.attesa)) s) ==")
-            let esito = await Scoperta.esegui(attesa: opzioni.attesa, log: log)
+            let esito = await fonte.scopri(attesa: opzioni.attesa, log: log)
             for tipo in Scoperta.tipi {
                 let servizi = esito.servizi.filter { $0.tipo == tipo }
                 if servizi.isEmpty { riga("\(tipo): nessun servizio") }
@@ -104,21 +145,58 @@ final class Diagnosi {
                 }
             }
             for problema in esito.problemi { errore("Scoperta: \(problema)") }
-            for servizio in esito.servizi where servizio.tipo == "_scanner._tcp" {
-                guard let host = servizio.host else { continue }
-                let porta = opzioni.porta ?? servizio.porta ?? BrotherProtocol.port
-                if !destinazioni.contains(where: { $0.host == host && $0.porta == porta }) {
-                    destinazioni.append((host, porta))
+            if faEscl { scannerESCL = ScannerESCL.raggruppa(esito.servizi) }
+            if faBrother {
+                for servizio in esito.servizi where servizio.tipo == "_scanner._tcp" {
+                    guard let host = servizio.host else { continue }
+                    guard Self.eBrother(servizio) else {
+                        riga("Nota: «\(servizio.nome)» annuncia _scanner._tcp ma non è un Brother: ignorato dal motore Brother.")
+                        continue
+                    }
+                    let porta = opzioni.porta ?? servizio.porta ?? BrotherProtocol.port
+                    if !destinazioniBrother.contains(where: { $0.host == host && $0.porta == porta }) {
+                        destinazioniBrother.append((host, porta))
+                    }
                 }
             }
-            if destinazioni.isEmpty {
-                nessunBrother = true
-                errore(messaggio(ScanError.deviceNotFound("nessun Brother annuncia _scanner._tcp in rete; riprova con --host <nome>")))
+            if scannerESCL.isEmpty && destinazioniBrother.isEmpty {
+                nessunoScanner = true
+                let cosa = switch opzioni.protocollo {
+                case .escl: "nessuno scanner eSCL/AirScan annuncia _uscan._tcp o _uscans._tcp in rete"
+                case .brother: "nessun Brother annuncia _scanner._tcp in rete"
+                case .tutti: "nessuno scanner annuncia _uscan._tcp, _uscans._tcp o _scanner._tcp in rete"
+                }
+                errore(messaggio(ScanError.deviceNotFound("\(cosa); riprova con --host <nome>")))
             }
         }
 
-        for destinazione in destinazioni {
-            await provaBrother(host: destinazione.host, porta: destinazione.porta, cartella: cartella)
+        // eSCL per primo, poi Brother.
+        let inizioESCL = passi.count, erroriPrimaESCL = errori.count
+        for scanner in scannerESCL {
+            await provaESCL(scanner: scanner, cartella: cartella)
+        }
+        let fineESCL = passi.count, erroriDopoESCL = errori.count
+        for destinazione in destinazioniBrother {
+            await passo("Brother \(destinazione.host):\(destinazione.porta)") {
+                await provaBrother(host: destinazione.host, porta: destinazione.porta, cartella: cartella)
+            }
+        }
+
+        // Con --host e «tutti» lo scanner parla di solito un solo protocollo: l'altro che non risponde
+        // non è un errore, purché il primo sia stato raggiunto.
+        var note: [String] = []
+        if inModoHost, faEscl, faBrother, raggiuntoESCL != raggiuntoBrother {
+            let nonRaggiunto = raggiuntoESCL ? "Brother" : "eSCL"
+            note.append("Nota: su \(opzioni.host ?? "") risponde solo \(raggiuntoESCL ? "eSCL" : "Brother"); \(nonRaggiunto) non risponde e non è considerato un errore.")
+            let intervallo = raggiuntoESCL ? fineESCL..<passi.count : inizioESCL..<fineESCL
+            for indice in intervallo {
+                if case let .fallito(motivo) = passi[indice].esito { passi[indice].esito = .assente(motivo) }
+            }
+            if raggiuntoESCL {
+                errori.removeSubrange(erroriDopoESCL..<errori.count)
+            } else {
+                errori.removeSubrange(erroriPrimaESCL..<erroriDopoESCL)
+            }
         }
 
         let contenuto = raccolta.contenuto
@@ -126,21 +204,52 @@ final class Diagnosi {
 
         riga("")
         riga("== RIEPILOGO ==")
-        riga("Scanner Brother provati: \(destinazioni.count)")
-        riga("Pagine salvate: \(contenuto.salvati.count)")
+        riga("Scanner trovati: eSCL \(scannerESCL.count), Brother \(destinazioniBrother.count)")
+        if !passi.isEmpty {
+            riga("Passi:")
+            for p in passi {
+                switch p.esito {
+                case .ok: riga("  OK        \(p.nome)")
+                case let .fallito(motivo): riga("  FALLITO   \(p.nome) — \(motivo)")
+                case let .assente(motivo): riga("  ASSENTE   \(p.nome) — \(motivo)")
+                }
+            }
+        }
+        for testo in note { riga(testo) }
+        riga("Pagine salvate: \(contenuto.salvati.count + pagineESCL.count) (Brother \(contenuto.salvati.count), eSCL \(pagineESCL.count))")
         if errori.isEmpty {
             riga("Esito: RIUSCITO")
         } else {
             riga("Esito: FALLITO (\(errori.count) \(errori.count == 1 ? "problema" : "problemi"))")
             for (indice, testo) in errori.enumerated() { riga("  \(indice + 1). \(testo)") }
         }
+        riga("Cartella: \(cartella.path)")
         riga("Registro: \(fileRegistro.path)")
 
         let fileRiepilogo = cartella.appendingPathComponent("riepilogo.txt")
         try? (righe.joined(separator: "\n") + "\n").write(to: fileRiepilogo, atomically: true, encoding: .utf8)
 
         if errori.isEmpty { return Self.codiceRiuscito }
-        return nessunBrother ? Self.codiceNessunBrother : Self.codiceFallito
+        return nessunoScanner ? Self.codiceNessunoScanner : Self.codiceFallito
+    }
+
+    /// Esegue un passo e ne annota l'esito: fallito se nel frattempo sono comparsi errori.
+    func passo(_ nome: String, _ corpo: () async -> Void) async {
+        let prima = errori.count
+        await corpo()
+        if errori.count > prima {
+            let altri = errori.count - prima - 1
+            passi.append(PassoDiag(nome: nome, esito: .fallito(errori[prima] + (altri > 0 ? " (+\(altri) altri)" : ""))))
+        } else {
+            passi.append(PassoDiag(nome: nome, esito: .ok))
+        }
+    }
+
+    /// Un servizio `_scanner._tcp` è Brother se lo dice il nome o il TXT, o se usa la porta 54921.
+    static func eBrother(_ servizio: ServizioTrovato) -> Bool {
+        servizio.porta == BrotherProtocol.port
+            || servizio.nome.lowercased().contains("brother")
+            || servizio.txt.lowercased().contains("brother")
     }
 
     // MARK: - Brother
@@ -217,6 +326,7 @@ final class Diagnosi {
         await log.note("connessione a \(host):\(porta) per \(scopo)")
         do {
             let flusso = try await connettore.connect(host: host, port: porta, timeout: .seconds(5))
+            raggiuntoBrother = true
             riga("Connessione TCP (\(scopo)): riuscita")
             return BrotherClient(stream: flusso, log: log)
         } catch {
@@ -227,14 +337,14 @@ final class Diagnosi {
 
     // MARK: - Testo
 
-    private static func descrizione(_ geometria: BrotherGeometry) -> String {
+    static func descrizione(_ geometria: BrotherGeometry) -> String {
         let sorgente = geometria.source == .feeder ? "alimentatore" : "piano"
         return "\(geometria.xResolution) × \(geometria.yResolution) DPI, sorgente \(sorgente), "
             + "\(geometria.widthMillimeters) × \(geometria.heightMillimeters) mm, "
             + "\(geometria.widthPixels) × \(geometria.heightPixels) px"
     }
 
-    private static func numero(_ valore: Double) -> String {
+    static func numero(_ valore: Double) -> String {
         valore == valore.rounded() ? String(Int(valore)) : String(valore)
     }
 
@@ -248,12 +358,12 @@ final class Diagnosi {
         #endif
     }
 
-    private func riga(_ testo: String) {
+    func riga(_ testo: String) {
         righe.append(testo)
         stampa(testo)
     }
 
-    private func errore(_ testo: String) {
+    func errore(_ testo: String) {
         errori.append(testo)
         riga("ERRORE: \(testo)")
     }

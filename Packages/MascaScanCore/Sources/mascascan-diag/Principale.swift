@@ -27,7 +27,8 @@ enum Principale {
             exit(0)
         }
         #if canImport(Network)
-        let diagnosi = Diagnosi(opzioni: opzioni, connettore: NetworkByteStreamConnector(), stampa: stampaRiga)
+        let trasporto = HTTPClient(connector: NetworkByteStreamConnector(receiveTimeout: .seconds(300)))
+        let diagnosi = Diagnosi(opzioni: opzioni, connettore: NetworkByteStreamConnector(), trasporto: trasporto, stampa: stampaRiga)
         exit(await diagnosi.esegui())
         #else
         stampaRiga("mascascan-diag funziona solo su macOS: qui mancano Bonjour e Network.framework.")
