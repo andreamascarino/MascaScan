@@ -64,12 +64,17 @@ public struct ScannedPage: Sendable, Hashable, Identifiable {
     public let image: PageImage
     /// Risoluzione effettiva in DPI.
     public let resolution: Int
+    /// Righe realmente valide quando l'immagine codificata dichiara un'altezza maggiore
+    /// (Brother con ADF: il JPEG dichiara 11000 righe, quelle vere sono il contatore `lines`).
+    /// `nil` = usa l'altezza dell'immagine.
+    public let validLineCount: Int?
 
-    public init(id: UUID = UUID(), index: Int, image: PageImage, resolution: Int) {
+    public init(id: UUID = UUID(), index: Int, image: PageImage, resolution: Int, validLineCount: Int? = nil) {
         self.id = id
         self.index = index
         self.image = image
         self.resolution = resolution
+        self.validLineCount = validLineCount
     }
 }
 

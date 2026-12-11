@@ -28,6 +28,14 @@ struct PageExporterTests {
         #expect(decoded.width == PaperSize.a5.pixels(atDPI: 50).width)
     }
 
+    @Test("validLineCount ritaglia l'altezza dichiarata")
+    func cropsToValidLines() throws {
+        let raw = try TestPattern.make(paper: .a5, dpi: 50, colorMode: .color, pageNumber: 1)
+        let image = try PageExporter.cgImage(from: ScannedPage(index: 0, image: .raw(raw), resolution: 50, validLineCount: 100))
+        #expect(image.height == 100)
+        #expect(image.width == raw.width)
+    }
+
     @Test("PDF multipagina: un file con tre pagine A5")
     func multipagePDF() throws {
         let dir = try tempDir()

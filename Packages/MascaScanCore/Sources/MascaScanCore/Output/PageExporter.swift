@@ -11,6 +11,15 @@ import UniformTypeIdentifiers
 public enum PageExporter {
     /// Crea un CGImage da una pagina, raw o già codificata.
     public static func cgImage(from page: ScannedPage) throws(ScanError) -> CGImage {
+        let image = try decodedImage(from: page)
+        if let lines = page.validLineCount, lines > 0, lines < image.height,
+           let cropped = image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: lines)) {
+            return cropped
+        }
+        return image
+    }
+
+    private static func decodedImage(from page: ScannedPage) throws(ScanError) -> CGImage {
         switch page.image {
         case let .encoded(data, _):
             guard let source = CGImageSourceCreateWithData(data as CFData, nil),

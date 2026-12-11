@@ -26,6 +26,7 @@ Packages/MascaScanCore/      logica e test
     Diagnostics/             DiagnosticLog (hex dump dello scambio)
     Mock/                    MockScanEngine, TestPattern
     Output/                  PageExporter (solo macOS)
+    Transport/               ByteStream, ByteReader, ScriptedByteStream (server finto)
 project.yml                  XcodeGen
 .github/workflows/           ci.yml, release.yml
 .claude/                     agenti e permessi
