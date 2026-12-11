@@ -18,7 +18,7 @@ Stato: ✅ chiuso · 🔄 in corso · ⏳ da fare
 Filoni (branch):
 - ✅ integrato (PR 2): codec del protocollo, `BrotherClient`, trasporto Network.framework, `BrotherScanEngine` con Bonjour, server finto.
 - ✅ integrato (PR 1): app collegata ai motori veri, conversione colore, preferenze, modalità diagnostica, salvataggio.
-- `sprint1/diagnostica`: eseguibile `mascascan-diag` per la prova da Terminale, incluso nel DMG.
+- ✅ integrato: eseguibile `mascascan-diag` per la prova da Terminale, incluso nel DMG.
 
 ## Sprint 2 — Motore eSCL + scoperta unificata ⏳
 - Client eSCL/AirScan (HTTP + XML, Bonjour `_uscan._tcp` e `_uscans._tcp`) con server finto.

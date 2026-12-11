@@ -16,7 +16,7 @@ connessione TCP alla porta 54921, saluto, geometria a 300 e 150 DPI, una scansio
 ```zsh
 cd ~/Downloads
 if [ -f MascaScan-dmg.zip ]; then ditto -x -k MascaScan-dmg.zip MascaScan-dmg; fi
-DMG=$(find ~/Downloads -maxdepth 2 -name MascaScan.dmg -print | head -n 1)
+DMG=$(find ~/Downloads -maxdepth 2 -name MascaScan.dmg -print0 | xargs -0 ls -t | head -n 1)
 echo "DMG: $DMG"
 xattr -dr com.apple.quarantine "$DMG"
 MNT=$(mktemp -d /tmp/mascascan.XXXXXX)

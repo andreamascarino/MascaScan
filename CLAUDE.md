@@ -29,6 +29,8 @@ Packages/MascaScanCore/      logica e test
     Mock/                    MockScanEngine, TestPattern
     Output/                  PageExporter, ColorConversion (solo macOS)
     Transport/               ByteStream, ByteReader, ScriptedByteStream (server finto), NetworkByteStream
+  Sources/mascascan-diag/    strumento diagnostico da Terminale (nel DMG in Strumenti/)
+docs/prova-brother.md        blocco unico per la prova sulla MFC-9140CDN
 project.yml                  XcodeGen
 .github/workflows/           ci.yml, release.yml
 .claude/                     agenti e permessi
