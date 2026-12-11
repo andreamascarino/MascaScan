@@ -22,11 +22,13 @@ Packages/MascaScanCore/      logica e test
   Sources/MascaScanCore/
     Models/                  ScannerDevice, ScanSettings, ScannedPage, ScanError
     Engine/ScanEngine.swift  interfaccia comune
+    Brother/                 BrotherProtocol, BrotherClient, BrotherScanEngine (TCP 54921)
+    Settings/                ScanPreferences
     Discovery/               UnifiedDiscovery (unione per physicalKey, priorità)
     Diagnostics/             DiagnosticLog (hex dump dello scambio)
     Mock/                    MockScanEngine, TestPattern
-    Output/                  PageExporter (solo macOS)
-    Transport/               ByteStream, ByteReader, ScriptedByteStream (server finto)
+    Output/                  PageExporter, ColorConversion (solo macOS)
+    Transport/               ByteStream, ByteReader, ScriptedByteStream (server finto), NetworkByteStream
 project.yml                  XcodeGen
 .github/workflows/           ci.yml, release.yml
 .claude/                     agenti e permessi

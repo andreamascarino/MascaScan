@@ -16,8 +16,8 @@ Stato: ✅ chiuso · 🔄 in corso · ⏳ da fare
 - Prova reale sulla Brother MFC-9140CDN (iMac Pro Intel, macOS 15.7.9).
 
 Filoni (branch):
-- `sprint1/motore-brother`: codec del protocollo, `BrotherClient`, trasporto Network.framework, `BrotherScanEngine` con Bonjour, server finto.
-- `sprint1/interfaccia`: app collegata ai motori veri, conversione colore, preferenze, modalità diagnostica, salvataggio.
+- ✅ integrato (PR 2): codec del protocollo, `BrotherClient`, trasporto Network.framework, `BrotherScanEngine` con Bonjour, server finto.
+- ✅ integrato (PR 1): app collegata ai motori veri, conversione colore, preferenze, modalità diagnostica, salvataggio.
 - `sprint1/diagnostica`: eseguibile `mascascan-diag` per la prova da Terminale, incluso nel DMG.
 
 ## Sprint 2 — Motore eSCL + scoperta unificata ⏳

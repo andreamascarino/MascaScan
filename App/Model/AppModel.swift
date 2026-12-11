@@ -84,9 +84,7 @@ final class AppModel {
     /// Motori in ordine di priorità. Il mock compare solo con `--demo` o `MASCASCAN_DEMO=1`.
     static func engines(launch: LaunchOptions, diagnostics: DiagnosticSession) -> [any ScanEngine] {
         var engines: [any ScanEngine] = []
-        #if MASCASCAN_BROTHER
         engines.append(BrotherScanEngine(diagnostics: diagnostics))
-        #endif
         if launch.demo {
             engines.append(Self.demoEngine())
         }
