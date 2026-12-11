@@ -21,15 +21,20 @@ Filoni (branch):
 - ✅ integrato: eseguibile `mascascan-diag` per la prova da Terminale, incluso nel DMG.
 - ✅ aggiunta dopo lo sprint: tasto «Salva e invia» (salva, poi apre una nuova email con i file allegati).
 
-## Sprint 2 — Motore eSCL + scoperta unificata ⏳
-- Client eSCL/AirScan (HTTP + XML, Bonjour `_uscan._tcp` e `_uscans._tcp`) con server finto.
-- Scoperta unificata reale su tutti i motori, priorità eSCL → Brother → ImageCaptureCore.
-- Prova reale sulla HP Envy quando Andrea la ha sotto mano.
+## Sprint 2 — Motore eSCL affidabile senza prove dal vero + ripiego ImageCaptureCore 🔄
+Vincolo: l'app verrà installata su un Mac Apple Silicon con una HP Envy di modello ignoto, senza alcuna prova preventiva sullo scanner.
+- ✅ Client HTTP/1.1 nostro sopra `ByteStream` (Content-Length, chunked, corpo fino a chiusura, TLS con certificato autofirmato), senza URLSession.
+- ✅ Client e motore eSCL/AirScan con server finto: capabilities in stile HP Envy (solo piano e con alimentatore), `ResolutionRange`, namespace diversi, 503 con nuovi tentativi, fine documenti con 404/410, `Location` anomale, reindirizzamento HTTP → HTTPS, richiesta minima dopo un 409, stati dell'alimentatore, annullamento con DELETE del job.
+- ✅ Scoperta Bonjour `_uscan._tcp` + `_uscans._tcp`; una voce per dispositivo fisico (chiave host più alias di nome e UUID).
+- ✅ Ripiego automatico: HTTP → HTTPS → Brother → ImageCaptureCore, solo per errori di collegamento o di protocollo e solo prima della prima pagina.
+- ✅ Motore ImageCaptureCore (anticipato dallo Sprint 3) per ciò che macOS vede già: USB e scanner di rete gestiti dal sistema.
+- ✅ `mascascan-diag` esteso a eSCL, blocco di prova in `docs/prova-escl.md`, guida in `docs/installazione.md`.
+- ⏳ Verifica dal vero sulla HP Envy: possibile solo dopo l'installazione. Restano ipotesi l'ordine degli elementi di `ScanSettings` accettato dal firmware, le misure reali del piano, i tempi delle risposte 503 e tutto il motore ImageCaptureCore, che nessun test automatico può esercitare.
 
-## Sprint 3 — ImageCaptureCore, ADF multipagina, gestione errori ⏳
-- Motore ImageCaptureCore per USB e driver ICA.
-- ADF multipagina su tutti i motori.
-- Messaggi di errore chiari (carta inceppata, alimentatore vuoto, scanner occupato, rete assente).
+## Sprint 3 — ADF multipagina su tutti i motori, gestione errori ⏳
+- Verifica dal vero del motore ImageCaptureCore (USB e driver ICA).
+- ADF fronte-retro su eSCL.
+- Messaggi di errore chiari (carta inceppata, alimentatore vuoto, scanner occupato, rete assente) rifiniti sui casi reali.
 
 ## Sprint 4 — Collaudo e DMG finale ⏳
 - Collaudo completo sugli scanner disponibili.

@@ -66,6 +66,22 @@ enum DnsSdParser {
         return nil
     }
 
+    /// Coppie `chiave=valore` del record TXT stampato da `dns-sd`. Il TXT esce separato da spazi anche
+    /// quando un valore ne contiene (`ty=HP ENVY 6000 series`): un pezzo che non ha la forma
+    /// `chiave=` continua il valore precedente.
+    static func coppieTXT(_ txt: String) -> [(chiave: String, valore: String)] {
+        var coppie: [(chiave: String, valore: String)] = []
+        for pezzo in txt.split(whereSeparator: { $0 == " " || $0 == "\t" }) {
+            if let uguale = pezzo.firstIndex(of: "="), uguale != pezzo.startIndex,
+               pezzo[..<uguale].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" || $0 == "." }) {
+                coppie.append((String(pezzo[..<uguale]), String(pezzo[pezzo.index(after: uguale)...])))
+            } else if !coppie.isEmpty {
+                coppie[coppie.count - 1].valore += " " + pezzo
+            }
+        }
+        return coppie
+    }
+
     static func senzaPuntoFinale(_ testo: String) -> String {
         testo.hasSuffix(".") ? String(testo.dropLast()) : testo
     }
@@ -75,6 +91,18 @@ enum DnsSdParser {
 struct EsitoScoperta: Sendable {
     var servizi: [ServizioTrovato] = []
     var problemi: [String] = []
+}
+
+/// Fonte dei servizi di rete trovati. Iniettabile: i test ne usano una finta, senza Bonjour.
+protocol FonteServizi: Sendable {
+    func scopri(attesa: Double, log: DiagnosticLog) async -> EsitoScoperta
+}
+
+/// Fonte vera: `dns-sd` di macOS.
+struct FonteDnsSd: FonteServizi {
+    func scopri(attesa: Double, log: DiagnosticLog) async -> EsitoScoperta {
+        await Scoperta.esegui(attesa: attesa, log: log)
+    }
 }
 
 /// Scoperta Bonjour tramite `/usr/bin/dns-sd`, lo strumento di sistema di macOS.
