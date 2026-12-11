@@ -11,7 +11,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider()
                 SettingsPane(model: model)
-                    .frame(width: 320)
+                    .frame(width: 330)
             }
             Divider()
             BottomBar(model: model)
@@ -25,13 +25,14 @@ struct ContentView: View {
     }
 }
 
+/// Barra in basso: stato, indicatore diagnostico, Scansiona, Annulla e Salva.
 struct BottomBar: View {
     @Bindable var model: AppModel
 
     var body: some View {
         HStack(spacing: 12) {
-            if model.isScanning {
-                if let progress = model.progress {
+            if model.isBusy {
+                if let progress = model.progress, model.isScanning {
                     ProgressView(value: progress).frame(width: 140)
                 } else {
                     ProgressView().controlSize(.small)
@@ -40,6 +41,24 @@ struct BottomBar: View {
             Text(model.statusMessage)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .truncationMode(.middle)
+            if model.isDiagnosticsOn {
+                Button {
+                    model.revealDiagnosticLog()
+                } label: {
+                    Label("Diagnostica attiva", systemImage: "record.circle")
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+                .help("La modalità diagnostica registra lo scambio con lo scanner. Clic per vedere il file.")
+            }
+            if model.isDemo {
+                Text("Modalità dimostrativa")
+                    .font(.caption)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.yellow.opacity(0.3), in: Capsule())
+            }
             Spacer()
             if model.isScanning {
                 Button("Annulla") { model.cancelScan() }
@@ -47,7 +66,6 @@ struct BottomBar: View {
             }
             Button("Scansiona") { model.scan() }
                 .disabled(!model.canScan)
-                .keyboardShortcut("r")
             Button("Salva…") { model.save() }
                 .buttonStyle(.borderedProminent)
                 .disabled(!model.canSave)
