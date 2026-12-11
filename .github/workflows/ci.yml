@@ -37,6 +37,11 @@ jobs:
         run: brew install xcodegen
       - name: Test MascaScanCore
         run: swift test --package-path Packages/MascaScanCore
+      - name: Build dello strumento diagnostico
+        run: |
+          swift build --package-path Packages/MascaScanCore --product mascascan-diag
+          BIN="$(swift build --package-path Packages/MascaScanCore --show-bin-path)/mascascan-diag"
+          "$BIN" --aiuto
       - name: Genera il progetto
         run: xcodegen generate
       - name: Build dell'app (Debug, firma disattivata)
