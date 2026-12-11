@@ -1,6 +1,7 @@
 #if canImport(Network)
 import Foundation
 import Network
+import Security
 
 /// Esegue una continuazione una volta sola, chiunque arrivi prima (risposta, scadenza o annullamento).
 private final class OnceResumer<Value: Sendable>: @unchecked Sendable {
@@ -37,16 +38,35 @@ public final class NetworkByteStream: ByteStream, @unchecked Sendable {
     }
 
     /// Apre la connessione e attende che sia pronta, entro `timeout`.
-    static func open(host: String, port: Int, timeout: Duration, receiveTimeout: Duration) async throws(ScanError) -> NetworkByteStream {
+    static func open(host: String, port: Int, useTLS: Bool = false, timeout: Duration, receiveTimeout: Duration) async throws(ScanError) -> NetworkByteStream {
         guard let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)), port > 0 else {
             throw .unreachable("porta non valida \(port)")
         }
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = max(1, Int(timeout.components.seconds))
         tcp.noDelay = true
-        let parameters = NWParameters(tls: nil, tcp: tcp)
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: parameters)
         let queue = DispatchQueue(label: "MascaScan.NetworkByteStream.\(host)")
+        let parameters: NWParameters
+        if useTLS {
+            // Gli scanner in rete locale usano certificati autofirmati che nessuna autorità riconosce.
+            // Accettare qualsiasi certificato è accettabile qui: il dispositivo è nella rete locale e lo ha
+            // scelto l'utente, e sul canale non viaggiano credenziali (solo comandi di scansione e immagini).
+            let tlsOptions = NWProtocolTLS.Options()
+            let secOptions = tlsOptions.securityProtocolOptions
+            // I modelli più vecchi parlano solo TLS 1.0/1.1.
+            sec_protocol_options_set_min_tls_protocol_version(secOptions, .TLSv10)
+            sec_protocol_options_set_verify_block(secOptions, { _, _, complete in
+                complete(true)
+            }, queue)
+            // SNI solo con un nome host vero: con un indirizzo IP letterale non va indicato.
+            if !Self.isIPLiteral(host) {
+                sec_protocol_options_set_tls_server_name(secOptions, host)
+            }
+            parameters = NWParameters(tls: tlsOptions, tcp: tcp)
+        } else {
+            parameters = NWParameters(tls: nil, tcp: tcp)
+        }
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: parameters)
         let stream = NetworkByteStream(connection: connection, queue: queue, receiveTimeout: receiveTimeout)
 
         let result: Result<Void, ScanError> = await withTaskCancellationHandler {
@@ -84,6 +104,11 @@ public final class NetworkByteStream: ByteStream, @unchecked Sendable {
             connection.cancel()
             throw error
         }
+    }
+
+    /// `true` per indirizzi IPv4 (solo cifre e punti) o IPv6 (contengono `:`).
+    private static func isIPLiteral(_ host: String) -> Bool {
+        host.contains(":") || host.allSatisfy { $0.isNumber || $0 == "." }
     }
 
     public func send(_ data: Data) async throws(ScanError) {
@@ -158,7 +183,7 @@ public final class NetworkByteStream: ByteStream, @unchecked Sendable {
 }
 
 /// Apre connessioni TCP con Network.framework.
-public struct NetworkByteStreamConnector: ByteStreamConnector {
+public struct NetworkByteStreamConnector: SecureByteStreamConnector {
     /// Attesa massima per ogni lettura o scrittura (la prima risposta dello scanner arriva dopo 4–5 s,
     /// una pagina da ADF a 600 DPI può prendere molto di più).
     public var receiveTimeout: Duration
@@ -168,7 +193,11 @@ public struct NetworkByteStreamConnector: ByteStreamConnector {
     }
 
     public func connect(host: String, port: Int, timeout: Duration) async throws(ScanError) -> any ByteStream {
-        try await NetworkByteStream.open(host: host, port: port, timeout: timeout, receiveTimeout: receiveTimeout)
+        try await connect(host: host, port: port, useTLS: false, timeout: timeout)
+    }
+
+    public func connect(host: String, port: Int, useTLS: Bool, timeout: Duration) async throws(ScanError) -> any ByteStream {
+        try await NetworkByteStream.open(host: host, port: port, useTLS: useTLS, timeout: timeout, receiveTimeout: receiveTimeout)
     }
 }
 
