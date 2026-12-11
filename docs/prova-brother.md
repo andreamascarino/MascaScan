@@ -17,13 +17,18 @@ connessione TCP alla porta 54921, saluto, geometria a 300 e 150 DPI, una scansio
 OUT=~/Desktop/MascaScan-diagnostica-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$OUT" ~/MascaScan-diag
 {
-echo "== Download"
-ls -la ~/Downloads | grep -i masca
-for Z in ~/Downloads/MascaScan-dmg*.zip(N); do ditto -x -k "$Z" "${Z%.zip}"; done
-DMGS=(~/Downloads/{,*/}MascaScan.dmg(N.om))
-echo "== DMG trovati: $DMGS"
-DMG=$DMGS[1]
+echo "== Ricerca del download"
+TROVATI=$( { mdfind -name MascaScan-dmg; mdfind -name MascaScan.dmg; find ~ -maxdepth 3 \( -name 'MascaScan-dmg*' -o -name 'MascaScan.dmg' \) -not -path '*/Library/*' 2>/dev/null; } | sort -u )
+echo "$TROVATI"
+TMPD=$(mktemp -d /tmp/mascascan-zip.XXXXXX)
+N=0
+for F in ${(f)TROVATI}; do if [[ "$F" == *.zip ]]; then N=$((N+1)); ditto -x -k "$F" "$TMPD/$N"; fi; done
+DMG=""
+for F in ${(f)TROVATI} $TMPD/*/MascaScan.dmg(N); do if [[ "$F" == *MascaScan.dmg && -f "$F" ]]; then if [[ -z "$DMG" || "$F" -nt "$DMG" ]]; then DMG="$F"; fi; fi; done
 echo "== DMG usato: $DMG"
+if [[ -z "$DMG" ]]; then
+echo "DMG NON TROVATO: scarica MascaScan-dmg dalla pagina della Release e ripeti il blocco"
+else
 xattr -dr com.apple.quarantine "$DMG"
 MNT=$(mktemp -d /tmp/mascascan.XXXXXX)
 hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MNT"
@@ -39,6 +44,7 @@ echo "== Prova con scoperta automatica"
 CODICE=$?
 if [ "$CODICE" = 3 ]; then echo "== Prova con nome host"; ~/MascaScan-diag/mascascan-diag --host BRN30055C4D3DCF.local --scansiona --uscita "$OUT/host"; CODICE=$?; fi
 echo "Codice di uscita: $CODICE"
+fi
 } 2>&1 | tee "$OUT/output.txt"
 ditto -c -k --keepParent "$OUT" ~/Desktop/MascaScan-diagnostica.zip
 open -R ~/Desktop/MascaScan-diagnostica.zip
