@@ -32,3 +32,19 @@ struct DiagnosticLogTests {
         #expect(await log.text.contains("altri 24 byte omessi"))
     }
 }
+
+@Suite("Sessione diagnostica")
+struct DiagnosticSessionTests {
+    @Test("Accesa crea il file, spenta non registra più")
+    func startStop() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("diag-\(UUID().uuidString)/sotto")
+        defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
+        let session = DiagnosticSession()
+        let url = dir.appendingPathComponent("log.txt")
+        let log = await session.start(fileURL: url)
+        await log.note("prova")
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        await session.stop()
+        #expect(await session.current == nil)
+    }
+}
