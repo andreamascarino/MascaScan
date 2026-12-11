@@ -2,18 +2,23 @@
 
 Stato: ✅ chiuso · 🔄 in corso · ⏳ da fare
 
-## Sprint 0 — Bootstrap e coordinatore 🔄
+## Sprint 0 — Bootstrap e coordinatore ✅
 - Sistema ad agenti in `.claude/` (coordinatore, regia, coder) e permessi.
 - VISION.md, ROADMAP.md, CLAUDE.md.
 - `MascaScanCore`: `ScanEngine`, scoperta unificata, modelli, errori tipizzati, `MockScanEngine`, registro diagnostico, esportazione JPG/PDF, test.
 - Scheletro dell'app SwiftUI collegato al mock.
-- `ci.yml` verde, un giro di `release.yml` riuscito.
+- `ci.yml` verde, un giro di `release.yml` riuscito (DMG universale x86_64 + arm64, firma ad hoc).
 
-## Sprint 1 — Motore Brother nativo + interfaccia completa ⏳
+## Sprint 1 — Motore Brother nativo + interfaccia completa 🔄
 - Client del protocollo di rete Brother (TCP 54921, Bonjour `_scanner._tcp`) in Swift, con server finto per i test.
 - Interfaccia completa con salvataggio JPG/PDF.
 - Strumento diagnostico che registra lo scambio di protocollo in un file di testo.
 - Prova reale sulla Brother MFC-9140CDN (iMac Pro Intel, macOS 15.7.9).
+
+Filoni (branch):
+- `sprint1/motore-brother`: codec del protocollo, `BrotherClient`, trasporto Network.framework, `BrotherScanEngine` con Bonjour, server finto.
+- `sprint1/interfaccia`: app collegata ai motori veri, conversione colore, preferenze, modalità diagnostica, salvataggio.
+- `sprint1/diagnostica`: eseguibile `mascascan-diag` per la prova da Terminale, incluso nel DMG.
 
 ## Sprint 2 — Motore eSCL + scoperta unificata ⏳
 - Client eSCL/AirScan (HTTP + XML, Bonjour `_uscan._tcp` e `_uscans._tcp`) con server finto.
