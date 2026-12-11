@@ -41,6 +41,12 @@ project.yml                  XcodeGen
 - Non annuncia eSCL. Annuncia `_scanner._tcp` su `BRN30055C4D3DCF.local` porta **54921**, TXT `button=T feeder=T flatbed=T`.
 - Alla connessione TCP sulla 54921 risponde `+OK 200`.
 - Brother non pubblica più driver macOS per questo modello.
+- Prova reale dell'11/12/2026 con `mascascan-diag` (piano, 150 DPI): **riuscita**. Fatti verificati:
+  - Bonjour: istanza «Brother MFC-9140CDN», TXT `txtvers=1 ty=Brother MFC-9140CDN mfg=Brother mdl=MFC-9140CDN button=T feeder=T flatbed=T`, `adminurl=http://BRN30055C4D3DCF.local./`.
+  - Geometria identica alla MFC-9340CDW: `300,300,2,209,2480,291,3437,` e `150,150,2,209,1240,291,1718,` (piano 209 × 291 mm). La risposta alla query arriva dopo circa 2,5 s.
+  - Record dati di tipo `0x64`, intestazione `64 07 00 <pagina u16 LE> 84 <righe u32 LE> <lunghezza u16 LE>`; la pagina parte da 1. Fine pagina `82 07 00 01 00 84 00 00 00 00`, fine lavoro `80`.
+  - A4 a 150 DPI: regione 1232 × 1718, ricevute 1717 righe, JPEG a colori di circa 1 MB in 8 s.
+  - Ancora da verificare: ADF, codici di stato d'errore, saluto da occupato.
 - Secondo scanner: HP Envy di modello ignoto, non disponibile per ora.
 
 ## Vincoli di ambiente
