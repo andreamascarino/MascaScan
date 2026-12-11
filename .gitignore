@@ -12,3 +12,4 @@ DerivedData/
 
 # Claude Code (impostazioni locali personali)
 .claude/settings.local.json
+.claude/worktrees/
