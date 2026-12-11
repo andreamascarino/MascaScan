@@ -31,6 +31,7 @@ Packages/MascaScanCore/      logica e test
     Transport/               ByteStream, ByteReader, ScriptedByteStream (server finto), NetworkByteStream
   Sources/mascascan-diag/    strumento diagnostico da Terminale (nel DMG in Strumenti/)
 docs/prova-brother.md        blocco unico per la prova sulla MFC-9140CDN
+docs/icona/AppIcon.svg       sorgente dell'icona (le PNG in App/Assets.xcassets/AppIcon.appiconset derivano da qui)
 project.yml                  XcodeGen
 .github/workflows/           ci.yml, release.yml
 .claude/                     agenti e permessi
