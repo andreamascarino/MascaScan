@@ -14,23 +14,32 @@ connessione TCP alla porta 54921, saluto, geometria a 300 e 150 DPI, una scansio
 ## Blocco da incollare nel Terminale
 
 ```zsh
-cd ~/Downloads
-if [ -f MascaScan-dmg.zip ]; then ditto -x -k MascaScan-dmg.zip MascaScan-dmg; fi
-DMG=$(find ~/Downloads -maxdepth 2 -name MascaScan.dmg -print0 | xargs -0 ls -t | head -n 1)
-echo "DMG: $DMG"
+OUT=~/Desktop/MascaScan-diagnostica-$(date +%Y%m%d-%H%M%S)
+mkdir -p "$OUT" ~/MascaScan-diag
+{
+echo "== Download"
+ls -la ~/Downloads | grep -i masca
+for Z in ~/Downloads/MascaScan-dmg*.zip(N); do ditto -x -k "$Z" "${Z%.zip}"; done
+DMGS=(~/Downloads/{,*/}MascaScan.dmg(N.om))
+echo "== DMG trovati: $DMGS"
+DMG=$DMGS[1]
+echo "== DMG usato: $DMG"
 xattr -dr com.apple.quarantine "$DMG"
 MNT=$(mktemp -d /tmp/mascascan.XXXXXX)
-hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MNT" -quiet
-mkdir -p ~/MascaScan-diag
+hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MNT"
+echo "== Contenuto del DMG"
+ls -la "$MNT" "$MNT/Strumenti"
 cp -f "$MNT/Strumenti/mascascan-diag" ~/MascaScan-diag/
-hdiutil detach "$MNT" -quiet
+hdiutil detach "$MNT"
 xattr -dr com.apple.quarantine ~/MascaScan-diag
-OUT=~/Desktop/MascaScan-diagnostica-$(date +%Y%m%d-%H%M%S)
-mkdir -p "$OUT"
-~/MascaScan-diag/mascascan-diag --scansiona --uscita "$OUT/bonjour" 2>&1 | tee "$OUT/output.txt"
-CODICE=${pipestatus[1]}
-if [ "$CODICE" = 3 ]; then ~/MascaScan-diag/mascascan-diag --host BRN30055C4D3DCF.local --scansiona --uscita "$OUT/host" 2>&1 | tee -a "$OUT/output.txt"; CODICE=${pipestatus[1]}; fi
-echo "Codice di uscita: $CODICE" | tee -a "$OUT/output.txt"
+chmod +x ~/MascaScan-diag/mascascan-diag
+ls -la ~/MascaScan-diag
+echo "== Prova con scoperta automatica"
+~/MascaScan-diag/mascascan-diag --scansiona --uscita "$OUT/bonjour"
+CODICE=$?
+if [ "$CODICE" = 3 ]; then echo "== Prova con nome host"; ~/MascaScan-diag/mascascan-diag --host BRN30055C4D3DCF.local --scansiona --uscita "$OUT/host"; CODICE=$?; fi
+echo "Codice di uscita: $CODICE"
+} 2>&1 | tee "$OUT/output.txt"
 ditto -c -k --keepParent "$OUT" ~/Desktop/MascaScan-diagnostica.zip
 open -R ~/Desktop/MascaScan-diagnostica.zip
 ```
