@@ -632,7 +632,10 @@ enum ImageCaptureOperations {
             return
         }
         await log?.note("ImageCapture: requestOpenSession")
-        scanner.requestOpenSession()
+        // Chiusura sincrona: in un contesto asincrono Swift sceglierebbe la variante `async throws`
+        // (quella con completion), mentre qui serve quella che risponde tramite il delegate.
+        let request: () -> Void = { scanner.requestOpenSession() }
+        request()
         try await waitFor(session, timeout: timeout) { event in
             if case let .opened(error) = event {
                 if let error { return .failure(error) }
@@ -777,7 +780,10 @@ enum ImageCaptureOperations {
         let scanner = session.scanner
         if scanner.hasOpenSession {
             await log?.note("ImageCapture: requestCloseSession")
-            scanner.requestCloseSession()
+            // Chiusura sincrona: in un contesto asincrono Swift sceglierebbe la variante `async throws`
+            // (quella con completion), mentre qui serve quella che risponde tramite il delegate.
+            let request: () -> Void = { scanner.requestCloseSession() }
+            request()
             do throws(ScanError) {
                 try await waitFor(session, timeout: timeout, honorCancellation: false) { event in
                     if case .closed = event { return .success(()) }
