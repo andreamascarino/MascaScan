@@ -36,6 +36,7 @@ Packages/MascaScanCore/      logica e test
 docs/prova-brother.md        blocco unico per la prova sulla MFC-9140CDN
 docs/prova-escl.md           blocco unico per la diagnosi di uno scanner eSCL
 docs/installazione.md        installazione su Mac (quarantena, Gatekeeper, rete locale)
+docs/icona/AppIcon.svg       sorgente dell'icona (le PNG in App/Assets.xcassets/AppIcon.appiconset derivano da qui)
 project.yml                  XcodeGen
 .github/workflows/           ci.yml, release.yml
 .claude/                     agenti e permessi
