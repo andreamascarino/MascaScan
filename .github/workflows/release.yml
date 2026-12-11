@@ -59,11 +59,17 @@ jobs:
           echo "$ARCHS" | grep -qw x86_64
       - name: Build universale dello strumento diagnostico
         run: |
-          swift build --package-path Packages/MascaScanCore -c release \
-            --product mascascan-diag --arch arm64 --arch x86_64
-          BIN="$(swift build --package-path Packages/MascaScanCore -c release --arch arm64 --arch x86_64 --show-bin-path)/mascascan-diag"
+          # Un'architettura per volta e poi lipo: con due --arch insieme SwiftPM passa a un altro
+          # sistema di build che rifiuta swiftLanguageMode(.v6).
+          for ARCH in arm64 x86_64; do
+            swift build --package-path Packages/MascaScanCore -c release \
+              --product mascascan-diag --arch "$ARCH" --build-path "build-diag/$ARCH"
+          done
           mkdir -p diag
-          cp "$BIN" diag/mascascan-diag
+          lipo -create \
+            "build-diag/arm64/arm64-apple-macosx/release/mascascan-diag" \
+            "build-diag/x86_64/x86_64-apple-macosx/release/mascascan-diag" \
+            -output diag/mascascan-diag
           codesign --force --sign - diag/mascascan-diag
           codesign --verify --verbose=2 diag/mascascan-diag
           ARCHS=$(lipo -archs diag/mascascan-diag)
