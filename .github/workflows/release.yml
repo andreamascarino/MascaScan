@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versione (CFBundleShortVersionString)"
+        required: false
+        default: ""
+
+env:
+  XCODE_VERSION: "16.4"
+
+jobs:
+  dmg:
+    name: DMG universale
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Seleziona Xcode ${{ env.XCODE_VERSION }}
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+      - name: Installa XcodeGen
+        run: brew install xcodegen
+      - name: Imposta la versione
+        if: ${{ inputs.version != '' }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: sed -i '' "s/CFBundleShortVersionString: \".*\"/CFBundleShortVersionString: \"${VERSION}\"/" project.yml
+      - name: Genera il progetto
+        run: xcodegen generate
+      - name: Build Release universale (arm64 + x86_64)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project MascaScan.xcodeproj \
+            -scheme MascaScan \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee xcodebuild.log | grep -E "error:|warning:|BUILD" || true
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: Firma ad hoc
+        run: |
+          APP=build/Build/Products/Release/MascaScan.app
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --verbose=2 "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E "Signature|Identifier"
+      - name: Verifica binario universale
+        run: |
+          BIN=build/Build/Products/Release/MascaScan.app/Contents/MacOS/MascaScan
+          ARCHS=$(lipo -archs "$BIN")
+          echo "Architetture: $ARCHS"
+          echo "$ARCHS" | grep -qw arm64
+          echo "$ARCHS" | grep -qw x86_64
+      - name: Crea MascaScan.dmg
+        run: |
+          mkdir -p dmg
+          cp -R build/Build/Products/Release/MascaScan.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname MascaScan -srcfolder dmg -ov -format UDZO MascaScan.dmg
+          hdiutil verify MascaScan.dmg
+          shasum -a 256 MascaScan.dmg | tee MascaScan.dmg.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MascaScan-dmg
+          path: |
+            MascaScan.dmg
+            MascaScan.dmg.sha256
+          if-no-files-found: error

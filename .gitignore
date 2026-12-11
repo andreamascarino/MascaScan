@@ -1,0 +1,14 @@
+# Generati
+*.xcodeproj/
+App/Info.plist
+build/
+DerivedData/
+.build/
+.swiftpm/
+*.dmg
+
+# macOS
+.DS_Store
+
+# Claude Code (impostazioni locali personali)
+.claude/settings.local.json

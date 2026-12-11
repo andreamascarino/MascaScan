@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  XCODE_VERSION: "16.4"
+
+jobs:
+  core-linux:
+    name: Pacchetto (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test MascaScanCore
+        run: swift test --package-path Packages/MascaScanCore
+
+  macos:
+    name: App e pacchetto (macOS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Seleziona Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+          swift --version
+      - name: Installa XcodeGen
+        run: brew install xcodegen
+      - name: Test MascaScanCore
+        run: swift test --package-path Packages/MascaScanCore
+      - name: Genera il progetto
+        run: xcodegen generate
+      - name: Build dell'app (Debug, firma disattivata)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project MascaScan.xcodeproj \
+            -scheme MascaScan \
+            -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee xcodebuild.log | grep -E "error:|warning:|BUILD" || true
+          test "${PIPESTATUS[0]}" -eq 0

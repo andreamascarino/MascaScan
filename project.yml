@@ -1,0 +1,57 @@
+name: MascaScan
+options:
+  bundleIdPrefix: it.mascascan
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  developmentLanguage: it
+packages:
+  MascaScanCore:
+    path: Packages/MascaScanCore
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+targets:
+  MascaScan:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+    dependencies:
+      - package: MascaScanCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: MascaScan
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        CFBundleDevelopmentRegion: it
+        LSApplicationCategoryType: public.app-category.utilities
+        LSMinimumSystemVersion: "14.0"
+        NSHumanReadableCopyright: "Uso personale."
+        NSLocalNetworkUsageDescription: "MascaScan cerca gli scanner nella rete locale e comunica con loro per acquisire le scansioni."
+        NSBonjourServices:
+          - _uscan._tcp
+          - _uscans._tcp
+          - _scanner._tcp
+    settings:
+      base:
+        PRODUCT_NAME: MascaScan
+        PRODUCT_BUNDLE_IDENTIFIER: it.mascascan.MascaScan
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_APP_SANDBOX: NO
+        ARCHS: "$(ARCHS_STANDARD)"
+        COMBINE_HIDPI_IMAGES: YES
+      configs:
+        Release:
+          ONLY_ACTIVE_ARCH: NO
+        Debug:
+          ONLY_ACTIVE_ARCH: YES
