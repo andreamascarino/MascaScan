@@ -23,14 +23,19 @@ Packages/MascaScanCore/      logica e test
     Models/                  ScannerDevice, ScanSettings, ScannedPage, ScanError
     Engine/ScanEngine.swift  interfaccia comune
     Brother/                 BrotherProtocol, BrotherClient, BrotherScanEngine (TCP 54921)
+    HTTP/                    HTTPMessage (HTTPTransport), HTTPClient (HTTP/1.1 sopra ByteStream, niente URLSession)
+    ESCL/                    ESCLCapabilities, ESCLStatus, ESCLScanRequest, ESCLClient, ESCLScanEngine, ESCLDiscovery, BonjourESCLBrowser
+    ImageCapture/            ImageCaptureScanEngine (solo macOS), ImageCaptureMapping (logica pura)
     Settings/                ScanPreferences
-    Discovery/               UnifiedDiscovery (unione per physicalKey, priorità)
+    Discovery/               UnifiedDiscovery (unione per physicalKey e alias, priorità, ripiego automatico)
     Diagnostics/             DiagnosticLog (hex dump dello scambio)
     Mock/                    MockScanEngine, TestPattern
     Output/                  PageExporter, ColorConversion (solo macOS)
     Transport/               ByteStream, ByteReader, ScriptedByteStream (server finto), NetworkByteStream
   Sources/mascascan-diag/    strumento diagnostico da Terminale (nel DMG in Strumenti/)
 docs/prova-brother.md        blocco unico per la prova sulla MFC-9140CDN
+docs/prova-escl.md           blocco unico per la diagnosi di uno scanner eSCL
+docs/installazione.md        installazione su Mac (quarantena, Gatekeeper, rete locale)
 project.yml                  XcodeGen
 .github/workflows/           ci.yml, release.yml
 .claude/                     agenti e permessi
@@ -50,7 +55,17 @@ project.yml                  XcodeGen
   - Con l'alimentatore vuoto la query dichiara sorgente `2` (piano) anche se si voleva l'ADF: lo scanner sceglie da solo. Con `y2 = 0` il JPEG dichiara 11000 righe anche dal piano; valgono le righe del contatore.
   - Orientamento dei fogli: nell'alimentatore lato stampato verso l'alto, sul vetro verso il basso. Pagine quasi bianche con testo speculare = foglio al contrario, non un difetto del software.
   - Ancora da verificare: codici di stato d'errore (inceppamento, coperchio), saluto da occupato.
-- Secondo scanner: HP Envy di modello ignoto, non disponibile per ora.
+- Secondo scanner: HP Envy di modello ignoto su un Mac Apple Silicon. **Nessuna prova possibile prima dell'installazione**: tutto ciò che riguarda eSCL è verificato solo con il server finto.
+
+## eSCL: scelte da ricordare
+- Fixture di capabilities ricostruite a mano sul formato dei dump pubblici (HP ENVY 6000 solo piano, ENVY Pro 6400 con ADF, Kyocera, Epson, Canon): non sono dump letterali.
+- Ordine degli elementi di `ScanSettings` uguale a quello di sane-airscan (letto per i fatti, nessun codice copiato): Version, ScanRegions, InputSource, ColorMode, DocumentFormat, DocumentFormatExt, XResolution, YResolution, Duplex. Dopo un 409/400 si riprova una volta con la richiesta minima.
+- Dal piano si chiede UNA sola pagina e poi si cancella il job; dall'alimentatore si continua fino a 404/410. Un 503 su NextDocument significa «sto ancora lavorando».
+- Della `Location` del job si usa solo il percorso; host, porta e TLS restano quelli in uso.
+- Con il JPEG il bianco e nero si chiede come `Grayscale8`: la conversione la fa l'app.
+- TLS verso lo scanner: qualsiasi certificato è accettato e la versione minima è TLS 1.0 (dispositivo della rete locale scelto dall'utente, nessuna credenziale inviata).
+- Ripiego automatico in `UnifiedDiscovery.scan(_:settings:)`: passa al collegamento successivo solo per `.unreachable`, `.timeout`, `.protocolViolation`, `.unsupportedSetting`, `.deviceNotFound`, `.noEngineAvailable`, `.io`, e solo se non è ancora arrivata una pagina.
+- ImageCaptureCore non si può esercitare in CI: la CI ne garantisce solo la compilazione.
 
 ## Vincoli di ambiente
 - Le sessioni girano su Linux in cloud: non compilano SwiftUI e non raggiungono gli scanner.

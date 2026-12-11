@@ -63,7 +63,7 @@ public struct BonjourBrotherBrowser: BrotherServiceBrowser {
 }
 
 /// Dati essenziali di un risultato di `NWBrowser`, copiati subito in valori `Sendable`.
-private struct ServiceInfo: Sendable {
+struct ServiceInfo: Sendable {
     let name: String
     let type: String
     let domain: String
@@ -83,7 +83,7 @@ private struct ServiceInfo: Sendable {
 }
 
 /// Risoluzione di un servizio Bonjour in nome host e porta con `DNSServiceResolve`.
-private enum DNSResolver {
+enum DNSResolver {
     struct Resolved: Sendable {
         let host: String
         let port: Int
