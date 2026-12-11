@@ -354,3 +354,16 @@ public struct ESCLScanEngine: ScanEngine {
         await task.value
     }
 }
+
+#if canImport(Network) && canImport(dnssd)
+extension ESCLScanEngine {
+    /// Motore reale: HTTP/1.1 nostro sopra Network.framework (anche TLS con certificato autofirmato)
+    /// e scoperta Bonjour su `_uscan._tcp` e `_uscans._tcp`.
+    public init(diagnostics: DiagnosticSession? = nil) {
+        // L'attesa in ricezione supera quella predefinita: a risoluzioni alte lo scanner può
+        // restare a lungo in silenzio prima di inviare la pagina; il limite vero è il timeout HTTP.
+        let connector = NetworkByteStreamConnector(receiveTimeout: .seconds(300))
+        self.init(transport: HTTPClient(connector: connector), browser: BonjourESCLBrowser(), diagnostics: diagnostics)
+    }
+}
+#endif
