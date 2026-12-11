@@ -40,6 +40,11 @@ final class AppModel {
     private(set) var progress: Double?
     private(set) var statusMessage = "Ricerca scanner in corso…"
     var errorMessage: String?
+    /// Problema nel preparare l'email dopo un «Salva e invia»: l'avviso offre di mostrare i file nel Finder.
+    var mailProblem: String?
+    /// File dell'ultimo «Salva e invia», da mostrare nel Finder se l'email non parte.
+    private(set) var lastSentFiles: [URL] = []
+    private let mailComposer = MailComposer()
 
     // MARK: Diagnostica
 
@@ -338,11 +343,17 @@ final class AppModel {
 
     // MARK: Salvataggio
 
-    func save() {
+    /// Salva il documento dove sceglie l'utente.
+    func save() { save(thenMail: false) }
+
+    /// Salva il documento dove sceglie l'utente, poi apre una nuova email con i file salvati in allegato.
+    func saveAndSend() { save(thenMail: true) }
+
+    private func save(thenMail: Bool) {
         guard canSave else { return }
         let panel = NSSavePanel()
-        panel.title = "Salva scansione"
-        panel.prompt = "Salva"
+        panel.title = thenMail ? "Salva e invia per email" : "Salva scansione"
+        panel.prompt = thenMail ? "Salva e invia" : "Salva"
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         panel.allowedContentTypes = [settings.outputFormat == .pdf ? .pdf : .jpeg]
@@ -361,12 +372,36 @@ final class AppModel {
                 nextScanStartsNewDocument = true
                 statusMessage = written.count == 1 ? "Salvato \(written[0].lastPathComponent)" : "Salvati \(written.count) file"
                 logNote("Salvati: " + written.map(\.path).joined(separator: ", "))
+                if thenMail { sendByMail(written) }
             } catch {
                 errorMessage = error.localizedDescription
                 statusMessage = "Salvataggio non riuscito"
                 logNote("Salvataggio non riuscito: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Apre l'email con i file allegati; se non si può, lo dice e offre di mostrarli nel Finder.
+    private func sendByMail(_ files: [URL]) {
+        lastSentFiles = files
+        let subject = files.count == 1
+            ? files[0].deletingPathExtension().lastPathComponent
+            : "Scansione (\(files.count) file)"
+        let opened = mailComposer.compose(attachments: files, subject: subject) { [weak self] message in
+            guard let self else { return }
+            self.mailProblem = message
+            self.statusMessage = "Salvato, ma l'email non è partita"
+            self.logNote("Email non preparata: \(message)")
+        }
+        if opened {
+            statusMessage = files.count == 1 ? "Email pronta con il file allegato" : "Email pronta con \(files.count) file allegati"
+            logNote("Email aperta con \(files.count) allegati")
+        }
+    }
+
+    func revealLastSentFiles() {
+        guard !lastSentFiles.isEmpty else { return }
+        NSWorkspace.shared.activateFileViewerSelecting(lastSentFiles)
     }
 
     /// Fuori dal main actor: converte nel modo colore scelto e scrive con `PageExporter`.

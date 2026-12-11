@@ -22,10 +22,22 @@ struct ContentView: View {
             actions: { Button("OK") { model.errorMessage = nil } },
             message: { Text(model.errorMessage ?? "") }
         )
+        .alert(
+            "Email non pronta",
+            isPresented: Binding(get: { model.mailProblem != nil }, set: { if !$0 { model.mailProblem = nil } }),
+            actions: {
+                Button("Mostra il file nel Finder") {
+                    model.mailProblem = nil
+                    model.revealLastSentFiles()
+                }
+                Button("OK", role: .cancel) { model.mailProblem = nil }
+            },
+            message: { Text(model.mailProblem ?? "") }
+        )
     }
 }
 
-/// Barra in basso: stato, indicatore diagnostico, Scansiona, Annulla e Salva.
+/// Barra in basso: stato, indicatore diagnostico, Scansiona, Annulla, Salva e Salva e invia.
 struct BottomBar: View {
     @Bindable var model: AppModel
 
@@ -69,6 +81,14 @@ struct BottomBar: View {
             Button("Salva…") { model.save() }
                 .buttonStyle(.borderedProminent)
                 .disabled(!model.canSave)
+                .help("Salva la scansione in una cartella a scelta.")
+            Button {
+                model.saveAndSend()
+            } label: {
+                Label("Salva e invia…", systemImage: "envelope")
+            }
+            .disabled(!model.canSave)
+            .help("Salva la scansione e apre una nuova email con il file già allegato.")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

@@ -24,6 +24,9 @@ struct MascaScanApp: App {
                 Button("Salva…") { model.save() }
                     .keyboardShortcut("s")
                     .disabled(!model.canSave)
+                Button("Salva e invia per email…") { model.saveAndSend() }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(!model.canSave)
             }
             CommandMenu("Scansione") {
                 Button("Scansiona") { model.scan() }
