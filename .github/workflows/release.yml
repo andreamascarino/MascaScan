@@ -57,10 +57,32 @@ jobs:
           echo "Architetture: $ARCHS"
           echo "$ARCHS" | grep -qw arm64
           echo "$ARCHS" | grep -qw x86_64
+      - name: Build universale dello strumento diagnostico
+        run: |
+          # Un'architettura per volta e poi lipo: con due --arch insieme SwiftPM passa a un altro
+          # sistema di build che rifiuta swiftLanguageMode(.v6).
+          for ARCH in arm64 x86_64; do
+            swift build --package-path Packages/MascaScanCore -c release \
+              --product mascascan-diag --arch "$ARCH" --build-path "build-diag/$ARCH"
+          done
+          mkdir -p diag
+          lipo -create \
+            "build-diag/arm64/arm64-apple-macosx/release/mascascan-diag" \
+            "build-diag/x86_64/x86_64-apple-macosx/release/mascascan-diag" \
+            -output diag/mascascan-diag
+          codesign --force --sign - diag/mascascan-diag
+          codesign --verify --verbose=2 diag/mascascan-diag
+          ARCHS=$(lipo -archs diag/mascascan-diag)
+          echo "Architetture: $ARCHS"
+          echo "$ARCHS" | grep -qw arm64
+          echo "$ARCHS" | grep -qw x86_64
+          diag/mascascan-diag --aiuto
+          ditto -c -k --keepParent diag/mascascan-diag mascascan-diag.zip
       - name: Crea MascaScan.dmg
         run: |
-          mkdir -p dmg
+          mkdir -p dmg/Strumenti
           cp -R build/Build/Products/Release/MascaScan.app dmg/
+          cp diag/mascascan-diag dmg/Strumenti/
           ln -s /Applications dmg/Applications
           hdiutil create -volname MascaScan -srcfolder dmg -ov -format UDZO MascaScan.dmg
           hdiutil verify MascaScan.dmg
@@ -71,4 +93,10 @@ jobs:
           path: |
             MascaScan.dmg
             MascaScan.dmg.sha256
+          if-no-files-found: error
+      # Lo zip conserva il bit eseguibile, che upload-artifact da solo perderebbe.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mascascan-diag
+          path: mascascan-diag.zip
           if-no-files-found: error
