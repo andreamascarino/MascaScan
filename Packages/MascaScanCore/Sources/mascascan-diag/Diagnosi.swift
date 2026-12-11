@@ -181,11 +181,20 @@ final class Diagnosi {
             _ = try await secondo.handshake()
             let geometria = try await secondo.query(resolution: 150)
             riga("Geometria a 150 DPI: \(Self.descrizione(geometria))")
+            // Lo scanner sceglie da solo: dichiara l'alimentatore solo se c'è carta dentro.
+            let daAlimentatore = geometria.source == .feeder
+            if opzioni.adf && !daAlimentatore {
+                riga("Lo scanner non vede fogli nell'alimentatore: scansione non avviata.")
+                throw ScanError.feederEmpty
+            }
+            if !opzioni.adf && daAlimentatore {
+                riga("Nota: c'è carta nell'alimentatore, lo scanner acquisisce da lì anche se è stato chiesto il piano.")
+            }
             let regione = BrotherProtocol.region(for: .a4, geometry: geometria)
             riga("Regione A4: x \(regione.x), y \(regione.y), \(regione.width) × \(regione.height) px")
             riga("Scansione dal \(sorgente) in corso…")
             let raccolta = self.raccolta
-            let pagine = try await secondo.scan(resolution: 150, region: regione, feeder: opzioni.adf) { pagina in
+            let pagine = try await secondo.scan(resolution: 150, region: regione, feeder: daAlimentatore) { pagina in
                 raccolta.salva(pagina, in: cartella)
             }
             riga("Scansione: \(pagine.count) \(pagine.count == 1 ? "pagina ricevuta" : "pagine ricevute")")

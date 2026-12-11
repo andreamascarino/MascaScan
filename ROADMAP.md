@@ -9,11 +9,11 @@ Stato: ✅ chiuso · 🔄 in corso · ⏳ da fare
 - Scheletro dell'app SwiftUI collegato al mock.
 - `ci.yml` verde, un giro di `release.yml` riuscito (DMG universale x86_64 + arm64, firma ad hoc).
 
-## Sprint 1 — Motore Brother nativo + interfaccia completa 🔄
+## Sprint 1 — Motore Brother nativo + interfaccia completa ✅
 - Client del protocollo di rete Brother (TCP 54921, Bonjour `_scanner._tcp`) in Swift, con server finto per i test.
 - Interfaccia completa con salvataggio JPG/PDF.
 - Strumento diagnostico che registra lo scambio di protocollo in un file di testo.
-- Prova reale sulla Brother MFC-9140CDN (iMac Pro Intel, macOS 15.7.9).
+- Prova reale sulla Brother MFC-9140CDN (iMac Pro Intel, macOS 15.7.9): ✅ riuscita l'11/12/2026, piano e alimentatore, confermata da Andrea nell'app.
 
 Filoni (branch):
 - ✅ integrato (PR 2): codec del protocollo, `BrotherClient`, trasporto Network.framework, `BrotherScanEngine` con Bonjour, server finto.

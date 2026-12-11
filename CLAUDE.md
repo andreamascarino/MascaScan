@@ -46,7 +46,10 @@ project.yml                  XcodeGen
   - Geometria identica alla MFC-9340CDW: `300,300,2,209,2480,291,3437,` e `150,150,2,209,1240,291,1718,` (piano 209 × 291 mm). La risposta alla query arriva dopo circa 2,5 s.
   - Record dati di tipo `0x64`, intestazione `64 07 00 <pagina u16 LE> 84 <righe u32 LE> <lunghezza u16 LE>`; la pagina parte da 1. Fine pagina `82 07 00 01 00 84 00 00 00 00`, fine lavoro `80`.
   - A4 a 150 DPI: regione 1232 × 1718, ricevute 1717 righe, JPEG a colori di circa 1 MB in 8 s.
-  - Ancora da verificare: ADF, codici di stato d'errore, saluto da occupato.
+  - App provata da Andrea l'11/12/2026: piano e alimentatore funzionano (ADF: due fogli per scansione, pagine accodate).
+  - Con l'alimentatore vuoto la query dichiara sorgente `2` (piano) anche se si voleva l'ADF: lo scanner sceglie da solo. Con `y2 = 0` il JPEG dichiara 11000 righe anche dal piano; valgono le righe del contatore.
+  - Orientamento dei fogli: nell'alimentatore lato stampato verso l'alto, sul vetro verso il basso. Pagine quasi bianche con testo speculare = foglio al contrario, non un difetto del software.
+  - Ancora da verificare: codici di stato d'errore (inceppamento, coperchio), saluto da occupato.
 - Secondo scanner: HP Envy di modello ignoto, non disponibile per ora.
 
 ## Vincoli di ambiente
